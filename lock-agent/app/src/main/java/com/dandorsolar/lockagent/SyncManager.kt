@@ -99,6 +99,8 @@ object SyncManager {
                 }
                 // Newer app build available? Download + install it in the background.
                 runCatching { Updater.offer(c, j) }
+                // Payment reminder notifications (due tomorrow / today / overdue).
+                runCatching { Reminders.check(c) }
             }
         }
         // Offline: keep holding a not-yet-activated phone on the waiting page.
@@ -144,7 +146,7 @@ object SyncManager {
         }
     }
 
-    private fun applyServerInfo(c: Context, j: JSONObject) {
+    fun applyServerInfo(c: Context, j: JSONObject) {
         Prefs.setPhoneKind(c, if (j.optString("phone_kind") == "staff") "staff" else "stock")
         j.optString("lock_message").takeIf { it.isNotEmpty() }?.let { Prefs.setLockMessage(c, it) }
         Prefs.setUnlockContact(c, j.optString("unlock_contact"))
@@ -158,6 +160,11 @@ object SyncManager {
             val amt = j.optDouble("amount_due", 0.0)
             Prefs.setPayInfo(c, j.optString("pay_url", ""),
                 if (amt > 0) String.format(java.util.Locale.US, "%,.2f", amt) else "")
+        }
+        if (j.has("next_due_at")) {
+            val money = { v: Double -> if (v > 0) String.format(java.util.Locale.US, "%,.2f", v) else "" }
+            Prefs.setPlanInfo(c, j.optLong("next_due_at", 0L), money(j.optDouble("installment_amount", 0.0)),
+                money(j.optDouble("balance", 0.0)), j.optString("frequency", ""), j.optBoolean("overdue", false))
         }
     }
 

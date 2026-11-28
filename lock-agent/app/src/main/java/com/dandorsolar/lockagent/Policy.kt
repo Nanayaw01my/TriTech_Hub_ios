@@ -54,6 +54,13 @@ object Policy {
                 )
             }
         }
+        // Android 13+: allow our notifications (lock screen alert, payment reminders).
+        if (Build.VERSION.SDK_INT >= 33) {
+            runCatching {
+                dpm.setPermissionGrantState(admin, c.packageName, android.Manifest.permission.POST_NOTIFICATIONS,
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
+            }
+        }
         // Once enrolled, close the USB/computer route: no USB debugging, so the
         // phone can't be un-managed with a computer. (Left open until enrolled,
         // because computer enrollment needs it.)

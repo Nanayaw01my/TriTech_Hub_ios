@@ -27,6 +27,13 @@
     <string name="pending_message">Your purchase is being reviewed by %1$s — this phone will unlock automatically as soon as your account is activated.</string>
     <string name="pending_check">Check status</string>
     <string name="pending_still">Not activated yet — please wait, or call us.</string>
+    <string name="pay_back_app">‹ Back</string>
+    <string name="pay_title_next">Next payment</string>
+    <string name="pay_title_late">Payment overdue: pay now</string>
+    <string name="pay_due_on">Due %1$s</string>
+    <string name="pay_due_late">Was due %1$s</string>
+    <string name="pay_balance">Left to pay on your phone: GHS %1$s</string>
+    <string name="pay_hint">Pay by Mobile Money or card. You can pay early or pay more than one payment (tap \"Pay a different amount\").</string>
     <string name="lock_still_staff">Still locked. Call the office.</string>
     <string name="lock_still">Still locked — please complete your payment.</string>
 </resources>

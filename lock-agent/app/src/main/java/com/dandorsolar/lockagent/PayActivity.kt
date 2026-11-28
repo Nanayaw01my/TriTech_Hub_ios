@@ -44,7 +44,7 @@ class PayActivity : AppCompatActivity() {
         // Mobile Money approval may need the phone's own prompt or dialling the
         // network's approval code: let the phone/dialer apps through the kiosk
         // while this page is open (the lock screen tightens it again on return).
-        runCatching { Policy.allowPhoneApps(this) }
+        if (Prefs.appliedLockState(this) == "locked") runCatching { Policy.allowPhoneApps(this) }
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
         val bar = LinearLayout(this).apply {
@@ -53,8 +53,9 @@ class PayActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#EA580C"))
             setPadding(16, 16, 16, 16)
         }
+        val fromApp = intent?.getBooleanExtra(EXTRA_FROM_APP, false) == true
         val back = Button(this).apply {
-            text = getString(R.string.pay_back)
+            text = getString(if (fromApp) R.string.pay_back_app else R.string.pay_back)
             setOnClickListener { finish() }
         }
         val dial = Button(this).apply {
@@ -105,8 +106,10 @@ class PayActivity : AppCompatActivity() {
     }
 
     companion object {
-        fun open(from: android.content.Context) {
-            from.startActivity(Intent(from, PayActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        const val EXTRA_FROM_APP = "from_app"
+        fun open(from: android.content.Context, fromApp: Boolean = false) {
+            from.startActivity(Intent(from, PayActivity::class.java)
+                .putExtra(EXTRA_FROM_APP, fromApp).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 }

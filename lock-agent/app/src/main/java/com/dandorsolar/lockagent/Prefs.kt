@@ -88,6 +88,19 @@ object Prefs {
     fun updateTriedAt(c: Context): Long = p(c).getLong("upd_tried_at", 0L)
     fun setUpdateTried(c: Context, code: Int, at: Long) =
         p(c).edit().putInt("upd_tried_code", code).putLong("upd_tried_at", at).apply()
+    /** The customer's plan, for the app's Pay screen and payment reminders. */
+    fun nextDueAt(c: Context): Long = p(c).getLong("next_due_at", 0L)
+    fun installment(c: Context): String = p(c).getString("installment", "") ?: ""
+    fun balance(c: Context): String = p(c).getString("balance", "") ?: ""
+    fun frequency(c: Context): String = p(c).getString("frequency", "") ?: ""
+    fun overdue(c: Context): Boolean = p(c).getBoolean("overdue", false)
+    fun setPlanInfo(c: Context, nextDueAt: Long, installment: String, balance: String, frequency: String, overdue: Boolean) =
+        p(c).edit().putLong("next_due_at", nextDueAt).putString("installment", installment)
+            .putString("balance", balance).putString("frequency", frequency).putBoolean("overdue", overdue).apply()
+    /** Reminders already shown (so each one shows once). */
+    fun remindersSent(c: Context): String = p(c).getString("reminders_sent", "") ?: ""
+    fun setRemindersSent(c: Context, v: String) = p(c).edit().putString("reminders_sent", v.takeLast(400)).apply()
+
     /** "stock" (a phone for sale) or "staff" (company phone used by staff). */
     fun phoneKind(c: Context): String = p(c).getString("phone_kind", "stock") ?: "stock"
     fun setPhoneKind(c: Context, v: String) = p(c).edit().putString("phone_kind", v).apply()

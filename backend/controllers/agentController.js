@@ -117,6 +117,7 @@ async function lockInfoFor(device) {
   // Pay from the lock screen: the customer's Pay-now page and what's due now.
   let payUrl = '';
   let amountDueNow = 0;
+  let planInfo = {};
   if (!released && device.agent?.desired_lock_state !== 'pending_activation') {
     try {
       const plan = await InstallmentPlan.findOne({ device_id: device._id, status: { $in: ['active', 'defaulted'] } }).sort({ createdAt: -1 });
@@ -125,6 +126,14 @@ async function lockInfoFor(device) {
         const link = await ensurePayLink(plan);
         if (link) payUrl = `https://${link}`;
         amountDueNow = amountDue(plan);
+        // For the app's Pay screen and payment reminders on the phone.
+        planInfo = {
+          next_due_at: plan.next_due_date ? new Date(plan.next_due_date).getTime() : 0,
+          installment_amount: Number(plan.installment_amount) || 0,
+          balance: Math.round(((Number(plan.remaining_balance) || 0) + (Number(plan.penalty_balance) || 0)) * 100) / 100,
+          frequency: plan.frequency || '',
+          overdue: plan.status === 'defaulted' || (plan.next_due_date && new Date(plan.next_due_date) < new Date()),
+        };
       }
     } catch { /* no pay button this time */ }
   }
@@ -132,6 +141,11 @@ async function lockInfoFor(device) {
     ...(agent.agentUpdateInfo() || {}),
     pay_url: payUrl,
     amount_due: amountDueNow,
+    next_due_at: planInfo.next_due_at || 0,
+    installment_amount: planInfo.installment_amount || 0,
+    balance: planInfo.balance || 0,
+    frequency: planInfo.frequency || '',
+    overdue: !!planInfo.overdue,
     frp_accounts: frpAccounts,
     desired_lock_state: device.agent?.desired_lock_state || 'unlocked',
     lock_message: agent.lockMessage('', contact),
