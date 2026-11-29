@@ -32,6 +32,8 @@ const SettingsSchema = new mongoose.Schema(
     // Reusable token embedded in the "Stock Enrollment" QR. Scanning it on any
     // factory-reset phone enrols that phone into the unassigned stock pool.
     stock_enrollment_token: { type: String, default: null },
+    // Business dashboard: phones the company aims to sell each month (null = not set).
+    monthly_sales_target: { type: Number, default: null, min: 0 },
     // Same idea for company phones used by staff ("Staff phone" QR / .bat).
     staff_enrollment_token: { type: String, default: null },
     // Factory Reset Protection: company Google accounts. After a recovery-mode

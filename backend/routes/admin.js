@@ -171,6 +171,29 @@ router.post('/devices/assign', assignStock);
 router.post('/devices/price', setStockPrice);
 router.post('/devices/cost', setDeviceCost);
 router.get('/business-report', getBusinessReport);
+router.get('/business-dashboard', async (req, res) => {
+  try {
+    const data = await require('../utils/businessDashboard').businessDashboard({ month: req.query.month });
+    return res.status(200).json({ success: true, data });
+  } catch (e) {
+    require('../utils/logger').error('business-dashboard error: %s', e.message);
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+});
+router.put('/business-dashboard/target', async (req, res) => {
+  try {
+    const raw = req.body?.phones;
+    const n = raw === null || raw === '' ? null : Math.round(Number(raw));
+    if (n !== null && !(n >= 0 && n <= 100000)) return res.status(400).json({ success: false, message: 'Type a number of phones.' });
+    const settings = await require('../models/Settings').getSingleton();
+    settings.monthly_sales_target = n;
+    await settings.save();
+    await require('../models/AuditLog').create({ user_id: req.user._id, action: 'settings_updated', details: { monthly_sales_target: n }, ip_address: req.ip }).catch(() => {});
+    return res.status(200).json({ success: true, message: n ? `Monthly target set to ${n} phones.` : 'Target removed.' });
+  } catch (e) {
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+});
 router.get('/blacklist', getBlacklist);
 router.get('/cash-up', getCashUp);
 router.post('/cash-up/receive', receiveCash);

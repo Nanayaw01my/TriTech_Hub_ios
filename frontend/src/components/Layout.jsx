@@ -33,6 +33,7 @@ const Icon_search = <path strokeLinecap="round" strokeLinejoin="round" strokeWid
 
 const ADMIN_NAV = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: Icon.home },
+  { to: '/admin/business', label: 'Business', icon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 3v18h18M7 15l4-4 3 3 5-6" /> },
   { to: '/admin/customers', label: 'Customers', icon: Icon.customers },
   { to: '/admin/search', label: 'Search', icon: Icon_search },
   { to: '/admin/overdue-accounts', label: 'Overdue', icon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /> },
@@ -83,6 +84,7 @@ const ADMIN_BOTTOM = [
 const PAGE_TITLES = {
   '/admin/dashboard':        'Dashboard',
   '/admin/customers':        'Customers',
+  '/admin/business':         'Business',
   '/admin/search':           'Search',
   '/admin/overdue-accounts': 'Overdue',
   '/admin/staff':            'Staff',

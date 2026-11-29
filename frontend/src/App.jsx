@@ -30,6 +30,7 @@ import AdminDevices from './pages/admin/Devices'
 import AdminSoldDevices from './pages/admin/SoldDevices'
 import AdminStockEnrollment from './pages/admin/StockEnrollment'
 import AdminStaffPhones from './pages/admin/StaffPhones'
+import AdminBusiness from './pages/admin/Business'
 import AdminActivations from './pages/admin/Activations'
 import AdminTransactions from './pages/admin/Transactions'
 import MoneyCheck from './pages/admin/MoneyCheck'
@@ -150,6 +151,7 @@ function AppRoutes() {
       >
         <Route index element={<Navigate to="/admin/dashboard" replace />} />
         <Route path="dashboard" element={<AdminDashboard />} />
+        <Route path="business" element={<AdminBusiness />} />
         <Route path="customers" element={<AdminCustomers />} />
         <Route path="customers/:id" element={<AdminCustomerDetail />} />
         <Route path="search" element={<AdminSearch />} />
