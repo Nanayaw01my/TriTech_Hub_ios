@@ -259,7 +259,45 @@ automatically.
 
 ---
 
-## 8. Quick test list for your developer
+## 8. Products (solar & other products)
+
+New permissions: `products:read` (read products and product sales) and
+`stock:write` (send Field Dispatch).
+
+### 8.1 Field Dispatch → DSR stock
+
+**Our app fetches** from your shop system every 10 minutes when these are set on
+Render: `SHOP_API_URL` (the address that lists field dispatches as JSON),
+`SHOP_API_KEY` (sent as `Authorization: Bearer <key>`, or in the header named by
+`SHOP_API_KEY_HEADER`) and optionally `SHOP_API_SINCE_PARAM` (default `since`,
+an ISO date of the last successful sync minus one day).
+
+**Or your system sends them**: `POST /dispatches` *(stock:write)* with one
+dispatch, a list, or `{ "dispatches": [...] }`:
+
+```json
+{ "id": "FD-101", "status": "dispatched",
+  "staff": { "name": "Wassah Samuel", "phone": "0244000111", "code": "DS-0003" },
+  "items": [ { "product_id": "P9", "name": "100W Solar Panel", "quantity": 5, "price": 950 } ] }
+```
+
+Field names are matched loosely (e.g. `qty`/`quantity`, `agent`/`dsr`/`staff`,
+`items`/`lines`). The DSR is matched by staff ID, phone, email or name. Each
+line is added once only (dispatch id + line), so sending it again is safe.
+Dispatches whose status contains cancel / void / draft are skipped. Answer:
+`{ lines_added, already_had, new_products, unmatched: [...] }`.
+
+### 8.2 `GET /products` *(products:read)*
+Active products with price, installment terms and how many each DSR holds.
+
+### 8.3 `GET /product-sales` *(products:read)*
+Products sold by DSRs (`from`, `to`, `page`, `limit`): sale number, product
+(`product_external_id`, `sku`), quantity, full or installment, total, paid,
+balance, status, customer and DSR. Use it to reduce stock in your shop system.
+
+---
+
+## 9. Quick test list for your developer
 
 1. `GET /me` with the key → 200 and the key's permissions.
 2. `GET /sales/summary?from=<first of month>` → this month's sales per DSR.

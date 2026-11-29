@@ -31,6 +31,9 @@ import AdminSoldDevices from './pages/admin/SoldDevices'
 import AdminStockEnrollment from './pages/admin/StockEnrollment'
 import AdminStaffPhones from './pages/admin/StaffPhones'
 import AdminBusiness from './pages/admin/Business'
+import AdminProducts from './pages/admin/Products'
+import StaffProducts from './pages/staff/Products'
+import ProductPay from './pages/ProductPay'
 import AdminActivations from './pages/admin/Activations'
 import AdminTransactions from './pages/admin/Transactions'
 import MoneyCheck from './pages/admin/MoneyCheck'
@@ -135,6 +138,7 @@ function AppRoutes() {
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/p/:token" element={<PayNow />} />
+      <Route path="/ps/:token" element={<ProductPay />} />
       <Route path="/refunds" element={<Refund />} />
       <Route path="/cookies" element={<Cookies />} />
       <Route path="/data-deletion" element={<DataDeletion />} />
@@ -152,6 +156,7 @@ function AppRoutes() {
         <Route index element={<Navigate to="/admin/dashboard" replace />} />
         <Route path="dashboard" element={<AdminDashboard />} />
         <Route path="business" element={<AdminBusiness />} />
+        <Route path="products" element={<AdminProducts />} />
         <Route path="customers" element={<AdminCustomers />} />
         <Route path="customers/:id" element={<AdminCustomerDetail />} />
         <Route path="search" element={<AdminSearch />} />
@@ -182,6 +187,7 @@ function AppRoutes() {
         <Route index element={<Navigate to="/staff/dashboard" replace />} />
         <Route path="dashboard" element={<StaffDashboard />} />
         <Route path="customers" element={<StaffCustomers />} />
+        <Route path="products" element={<StaffProducts />} />
         <Route path="customers/add" element={<StaffAddCustomer />} />
         <Route path="customers/:id/edit" element={<StaffAddCustomer />} />
         <Route path="customers/:id" element={<StaffCustomerDetail />} />

@@ -40,6 +40,7 @@ const ADMIN_NAV = [
   { to: '/admin/staff', label: 'Staff', icon: Icon.staff },
   { to: '/admin/devices', label: 'Devices', icon: Icon.devices },
   { to: '/admin/sold-devices', label: 'Devices Sold', icon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /> },
+  { to: '/admin/products', label: 'Products', icon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636M16 12a4 4 0 11-8 0 4 4 0 018 0z" /> },
   { to: '/admin/stock', label: 'Enroll Stock', icon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 5a1 1 0 011-1h4v4H4V5zm11-1h4a1 1 0 011 1v4h-5V4zM4 15h5v5H5a1 1 0 01-1-1v-4zm11 0h5v4a1 1 0 01-1 1h-4v-5z" /> },
   { to: '/admin/staff-phones', label: 'Staff Phones', icon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2zM9 7h6" /> },
   { to: '/admin/activations', label: 'Activations', icon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /> },
@@ -62,6 +63,7 @@ const STAFF_NAV = [
   { to: '/staff/dashboard', label: 'Dashboard', short: 'Home', icon: Icon.home },
   { to: '/staff/customers', label: 'My Customers', short: 'Customers', icon: Icon.customers },
   { to: '/staff/customers/add', label: 'Add Customer', short: 'Add', icon: Icon.addCustomer },
+  { to: '/staff/products', label: 'Products', short: 'Products', icon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636M16 12a4 4 0 11-8 0 4 4 0 018 0z" /> },
   { to: '/staff/about', label: 'About', short: 'About', icon: Icon_info },
 ]
 
@@ -91,6 +93,7 @@ const PAGE_TITLES = {
   '/admin/devices':          'Devices',
   '/admin/sold-devices':     'Devices Sold',
   '/admin/stock':            'Enroll Stock',
+  '/admin/products':         'Products',
   '/admin/staff-phones':     'Staff Phones',
   '/admin/activations':      'Activations',
   '/admin/transactions':     'Transactions',
@@ -103,6 +106,7 @@ const PAGE_TITLES = {
   '/staff/customers':        'My Customers',
   '/staff/customers/add':    'Add Customer',
   '/staff/about':            'About',
+  '/staff/products':         'Products',
   '/customer/dashboard':     'Dashboard',
   '/customer/payments':      'Payments',
   '/customer/profile':       'My Profile',
