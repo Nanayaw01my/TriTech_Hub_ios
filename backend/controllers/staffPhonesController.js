@@ -98,7 +98,7 @@ const staffComputerScript = async (req, res) => {
     const token = await staffToken();
     const base = (process.env.PUBLIC_BACKEND_URL || agent.config.BACKEND_URL).replace(/\/+$/, '').replace(/^http:/i, 'https:');
     const { buildEnrollScript } = require('../utils/computerEnroll');
-    const script = buildEnrollScript({ token, backend: base, apkUrl: `${base}/downloads/dandorsolar-lock-agent.apk` });
+    const script = buildEnrollScript({ token, backend: base, apkUrl: `${base}/downloads/dandorsolar-lock-agent.apk`, sha256: agent.agentUpdateInfo()?.update_sha256 || '' });
     res.setHeader('Content-Type', 'application/octet-stream');
     res.setHeader('Content-Disposition', 'attachment; filename="enroll-staff-phone.bat"');
     return res.status(200).send(script);

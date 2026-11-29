@@ -7,7 +7,7 @@
  *   4. installs the app, makes it Device Owner, and sends it the stock
  *      enrollment details (same as the QR), so it appears in Enroll Stock.
  */
-function buildEnrollScript({ token, backend, apkUrl }) {
+function buildEnrollScript({ token, backend, apkUrl, sha256 = '' }) {
   const PKG = 'com.dandorsolar.lockagent';
   const lines = [
     '@echo off',
@@ -18,6 +18,9 @@ function buildEnrollScript({ token, backend, apkUrl }) {
     `set "BACKEND=${backend}"`,
     `set "APKURL=${apkUrl}"`,
     `set "PKG=${PKG}"`,
+    // The app's fingerprint: a download that broke off half way is refused
+    // instead of being installed (it fails with "Failed to parse ... AndroidManifest").
+    `set "SHA=${/^[0-9a-f]{64}$/.test(sha256) ? sha256 : ''}"`,
     'set "TOOLS=%USERPROFILE%\\DanDorSolar"',
     'set "ADB=%TOOLS%\\platform-tools\\adb.exe"',
     'set "APK=%TOOLS%\\dandorsolar-lock-agent.apk"',
@@ -37,12 +40,35 @@ function buildEnrollScript({ token, backend, apkUrl }) {
     'goto fail',
     '',
     ':have_adb',
-    'echo Downloading the latest lock app...',
+    'set "DLTRY=0"',
+    ':dl_again',
+    'set /a DLTRY+=1',
     'if exist "%APK%" del /q "%APK%"',
-    'powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference=\'SilentlyContinue\'; [Net.ServicePointManager]::SecurityProtocol=\'Tls12\'; Invoke-WebRequest -UseBasicParsing \'%APKURL%\' -OutFile \'%APK%\'"',
-    'if exist "%APK%" goto have_apk',
+    'echo Downloading the latest lock app - try %DLTRY% of 4...',
+    // curl.exe is built into Windows 10 and 11 and copes better with a weak
+    // connection; PowerShell is the fallback for older Windows.
+    'curl.exe -L --fail --silent --show-error --retry 3 --retry-delay 3 --connect-timeout 30 -o "%APK%" "%APKURL%" 2>nul',
+    'if not exist "%APK%" powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference=\'SilentlyContinue\'; [Net.ServicePointManager]::SecurityProtocol=\'Tls12\'; Invoke-WebRequest -UseBasicParsing \'%APKURL%\' -OutFile \'%APK%\'"',
+    'if not exist "%APK%" goto dl_retry',
+    'if "%SHA%"=="" goto dl_size',
+    'set "GOT="',
+    'for /f "delims=" %%h in (\'powershell -NoProfile -Command "(Get-FileHash -Algorithm SHA256 \'%APK%\').Hash.ToLower()"\') do set "GOT=%%h"',
+    'if /i "%GOT%"=="%SHA%" goto have_apk',
+    'echo The download was incomplete or damaged - getting it again...',
+    'goto dl_retry',
+    ':dl_size',
+    'for %%F in ("%APK%") do if %%~zF GTR 1000000 goto have_apk',
+    'echo The download was incomplete - getting it again...',
+    ':dl_retry',
+    'if exist "%APK%" del /q "%APK%"',
+    'if %DLTRY% GEQ 4 goto dl_failed',
+    'timeout /t 5 /nobreak >nul',
+    'goto dl_again',
+    ':dl_failed',
     'echo.',
-    'echo Could not download the lock app from %APKURL%. Check the internet and try again.',
+    'echo COULD NOT DOWNLOAD THE LOCK APP after 4 tries.',
+    'echo The internet connection keeps dropping. Use a steadier connection - office Wi-Fi,',
+    'echo or move closer to the router - and run this file again.',
     'goto fail',
     '',
     ':have_apk',
@@ -66,6 +92,13 @@ function buildEnrollScript({ token, backend, apkUrl }) {
     'type "%TOOLS%\\install.txt"',
     'find /i "Success" "%TOOLS%\\install.txt" >nul',
     'if not errorlevel 1 goto installed',
+    'find /i "PARSE" "%TOOLS%\\install.txt" >nul',
+    'if errorlevel 1 goto install_blocked',
+    'echo.',
+    'echo The app file on this computer is damaged. Run this file again: it downloads a fresh copy.',
+    'if exist "%APK%" del /q "%APK%"',
+    'goto fail',
+    ':install_blocked',
     'echo.',
     'echo INSTALL FAILED. Make sure Google Play Protect is OFF on the phone',
     'echo (Settings - Security - Google Play Protect) and, in Developer options,',

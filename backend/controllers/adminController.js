@@ -2097,6 +2097,7 @@ const getComputerEnrollScript = async (req, res) => {
       token: settings.stock_enrollment_token,
       backend: base,
       apkUrl: `${base}/downloads/dandorsolar-lock-agent.apk`,
+      sha256: agent.agentUpdateInfo()?.update_sha256 || '',
     });
     res.setHeader('Content-Type', 'application/octet-stream');
     res.setHeader('Content-Disposition', 'attachment; filename="enroll-phone.bat"');
