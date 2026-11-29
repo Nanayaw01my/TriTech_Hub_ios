@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import DownloadPdfButton from '../../components/DownloadPdfButton'
 import FollowUpsList from '../../components/FollowUpsList'
 import { useNavigate } from 'react-router-dom'
 import api from '../../api/axios'
@@ -242,6 +243,17 @@ export default function StaffDashboard() {
 
       </div>
       </div>{/* end px-4 wrapper */}
+      {/* My monthly statement (PDF) */}
+      <div className="px-5 lg:px-0 mt-4 max-w-3xl lg:mx-auto">
+        <div className="bg-white rounded-2xl shadow-card p-4 flex items-center gap-3">
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-bold text-gray-900">My statement</p>
+            <p className="text-xs text-gray-500">This month: your sales, commission earned and paid, and which customers are late.</p>
+          </div>
+          <DownloadPdfButton url="/staff/statement" filename="my-statement.pdf" label="Download PDF" busyLabel="Making…"
+            className="px-4 py-2.5 rounded-xl bg-orange-600 text-white text-sm font-bold disabled:opacity-60 flex-shrink-0" />
+        </div>
+      </div>
     </div>
   )
 }

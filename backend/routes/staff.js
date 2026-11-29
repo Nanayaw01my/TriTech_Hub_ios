@@ -158,6 +158,34 @@ router.get('/customers/:id/pay-link', async (req, res) => {
   }
 });
 
+// My monthly statement (PDF) and my customers' statements.
+router.get('/statement', async (req, res) => {
+  try {
+    if (req.user.role !== 'staff') return res.status(400).json({ success: false, message: 'Only for DSRs.' });
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? req.query.month : undefined;
+    const { pdf, filename } = await require('../utils/statements').dsrStatement(req.user._id, month);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.status(200).send(pdf);
+  } catch (e) {
+    return res.status(e.status || 500).json({ success: false, message: e.status ? e.message : 'Could not make the statement.' });
+  }
+});
+router.get('/customers/:id/statement', async (req, res) => {
+  try {
+    const Customer = require('../models/Customer');
+    const q = { _id: req.params.id, deleted_at: null };
+    if (req.user.role === 'staff') q.created_by = req.user._id;
+    if (!/^[0-9a-fA-F]{24}$/.test(req.params.id) || !(await Customer.exists(q))) return res.status(404).json({ success: false, message: 'Customer not found.' });
+    const { pdf, filename } = await require('../utils/statements').customerStatement(req.params.id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.status(200).send(pdf);
+  } catch (e) {
+    return res.status(500).json({ success: false, message: 'Could not make the statement.' });
+  }
+});
+
 // Notes / follow-ups / customer history — a DSR sees only their own customers.
 const notesApi = require('../utils/customerNotes');
 router.get('/customers/:id/notes', (req, res) => notesApi.listHandler(req, res));

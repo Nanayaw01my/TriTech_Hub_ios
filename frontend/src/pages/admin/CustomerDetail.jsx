@@ -2,6 +2,7 @@ import { paymentMethodLabel } from '../../utils/paymentMethod'
 import NotesCard from '../../components/NotesCard'
 import PayLinkButton from '../../components/PayLinkButton'
 import ChangePhoneModal from '../../components/ChangePhoneModal'
+import DownloadPdfButton from '../../components/DownloadPdfButton'
 import TimelineCard from '../../components/TimelineCard'
 import { planMoney } from '../../utils/planMoney'
 import { openPayPage } from '../../utils/openPayPage'
@@ -743,6 +744,9 @@ export default function AdminCustomerDetail() {
             </svg>
             {fileLoading ? 'Making the PDF…' : 'Download Customer File (PDF)'}
           </button>
+          <DownloadPdfButton url={`/admin/customers/${id}/statement`} filename={`statement-${(customer?.full_name || 'customer').replace(/\s+/g, '-')}.pdf`}
+            label="🧾 Customer statement (PDF)" busyLabel="Making the statement…"
+            className="w-full py-3 px-4 rounded-xl border-2 border-orange-200 text-orange-700 font-semibold text-sm hover:bg-orange-50 transition-colors flex items-center gap-2" />
           <button
             onClick={handleDownloadReceipt}
             className="w-full py-3 px-4 rounded-xl border-2 border-orange-200 text-orange-600 font-semibold text-sm

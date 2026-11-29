@@ -1,6 +1,7 @@
 import { paymentMethodLabel } from '../../utils/paymentMethod'
 import NotesCard from '../../components/NotesCard'
 import PayLinkButton from '../../components/PayLinkButton'
+import DownloadPdfButton from '../../components/DownloadPdfButton'
 import TimelineCard from '../../components/TimelineCard'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
@@ -608,6 +609,9 @@ export default function StaffCustomerDetail() {
           {canPay && (
             <div className="mt-2">
               <PayLinkButton customerId={customer._id} customerName={customer.full_name} customerPhone={customer.phone} base="/staff" />
+              <DownloadPdfButton url={`/staff/customers/${customer._id}/statement`} filename={`statement-${String(customer.full_name || 'customer').replace(/\s+/g, '-')}.pdf`}
+                label="🧾 Customer statement (PDF)" busyLabel="Making the statement…"
+                className="mt-2 w-full py-3 px-4 rounded-xl border-2 border-orange-200 text-orange-700 font-semibold text-sm flex items-center gap-2 disabled:opacity-60" />
             </div>
           )}
 

@@ -106,7 +106,7 @@ const ID = '[0-9a-fA-F]{24}';
 const COLLECTOR_ALLOWED = [
   ['GET', new RegExp('^/customers/?$')],
   ['GET', new RegExp(`^/customers/${ID}/?$`)],
-  ['GET', new RegExp(`^/customers/${ID}/(notes|timeline|pay-link|receipt)/?$`)],
+  ['GET', new RegExp(`^/customers/${ID}/(notes|timeline|pay-link|receipt|statement)/?$`)],
   ['POST', new RegExp(`^/customers/${ID}/(notes|record-payment|remind)/?$`)],
   ['PATCH', new RegExp(`^/notes/${ID}/?$`)],
   ['GET', /^\/(overdue-accounts|follow-ups|search|staff)\/?$/],
@@ -180,11 +180,25 @@ router.get('/business-dashboard', async (req, res) => {
     return res.status(500).json({ success: false, message: 'Server error.' });
   }
 });
-// Monthly CEO report (PDF) for ?month=YYYY-MM (default: last month).
+// CEO report: ?month=YYYY-MM or ?year=YYYY (default: last month), optional
+// ?branch=Bogoso, ?format=xlsx for Excel (default PDF).
 router.get('/monthly-report', async (req, res) => {
   try {
-    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? req.query.month : undefined;
-    const { pdf, filename } = await require('../utils/monthlyReport').monthlyReport(month);
+    const q = req.query || {};
+    const opts = {
+      month: /^\d{4}-\d{2}$/.test(String(q.month || '')) ? q.month : undefined,
+      year: /^\d{4}$/.test(String(q.year || '')) ? q.year : undefined,
+      branch: q.branch ? String(q.branch).slice(0, 60) : undefined,
+    };
+    const mr = require('../utils/monthlyReport');
+    if (q.format === 'xlsx') {
+      const data = await mr.monthlyReportData(opts);
+      const buf = await require('../utils/reportExcel').reportWorkbook(data);
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="${mr.fileSlug(data)}.xlsx"`);
+      return res.status(200).send(buf);
+    }
+    const { pdf, filename } = await mr.monthlyReport(opts);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     return res.status(200).send(pdf);
@@ -193,9 +207,38 @@ router.get('/monthly-report', async (req, res) => {
     return res.status(500).json({ success: false, message: 'Could not make the report.' });
   }
 });
+// DSR monthly statement and customer statement (PDF).
+router.get('/staff/:id/statement', [param('id').isMongoId()], async (req, res) => {
+  try {
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? req.query.month : undefined;
+    const { pdf, filename } = await require('../utils/statements').dsrStatement(req.params.id, month);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.status(200).send(pdf);
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ success: false, message: e.message });
+    require('../utils/logger').error('dsr statement: %s', e.stack || e.message);
+    return res.status(500).json({ success: false, message: 'Could not make the statement.' });
+  }
+});
+router.get('/customers/:id/statement', [param('id').isMongoId()], async (req, res) => {
+  try {
+    const { pdf, filename } = await require('../utils/statements').customerStatement(req.params.id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.status(200).send(pdf);
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ success: false, message: e.message });
+    require('../utils/logger').error('customer statement: %s', e.stack || e.message);
+    return res.status(500).json({ success: false, message: 'Could not make the statement.' });
+  }
+});
 router.get('/monthly-report/settings', async (req, res) => {
   const s = await require('../models/Settings').getSingleton();
-  return res.status(200).json({ success: true, data: { email: s.ceo_report_email || '', default_email: process.env.ADMIN_EMAIL || '' } });
+  const { normalizeBranch } = require('../utils/branch');
+  const raw = await require('../models/User').distinct('branch', { role: 'staff', branch: { $nin: [null, ''] } });
+  const branches = [...new Set(raw.map(normalizeBranch).filter(Boolean))].sort();
+  return res.status(200).json({ success: true, data: { email: s.ceo_report_email || '', default_email: process.env.ADMIN_EMAIL || '', branches } });
 });
 router.put('/monthly-report/settings', async (req, res) => {
   try {

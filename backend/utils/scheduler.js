@@ -520,6 +520,12 @@ const startScheduler = () => {
   setTimeout(() => require('./smsCredit').checkSmsCredit().catch(() => {}), 3 * 60 * 1000);
   logger.info('[Scheduler] SMS credit check scheduled: daily at 09:10.');
 
+  // Every Monday 07:20: last week's numbers by SMS to the company numbers.
+  cron.schedule('20 7 * * 1', async () => {
+    try { await require('./statements').sendWeeklySms(); } catch (e) { logger.error('[weekly-report] %s', e.message); }
+  });
+  logger.info('[Scheduler] Weekly SMS report scheduled: Mondays at 07:20.');
+
   // 1st of each month, 07:15: last month's CEO report (email PDF + SMS summary).
   cron.schedule('15 7 1 * *', async () => {
     try { await require('./monthlyReport').sendMonthlyReport(); } catch (e) { logger.error('[monthly-report] %s', e.message); }

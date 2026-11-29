@@ -24,19 +24,36 @@ const shift = (key, by) => {
 // Sequential: later = darker (one hue).
 const LATE_SHADES = ['#fdba74', '#f97316', '#c2410c', '#7c2d12']
 
-/** Monthly CEO report: download the PDF, choose who gets it by email on the 1st, send it now. */
-function MonthlyReportCard({ month }) {
+/** CEO reports: month or year, whole company or one branch, PDF or Excel; DSR statements. */
+function ReportsCard({ month }) {
   const [busy, setBusy] = useState('')
   const [email, setEmail] = useState('')
   const [defaultEmail, setDefaultEmail] = useState('')
+  const [branches, setBranches] = useState([])
+  const [period, setPeriod] = useState('month') // month | year
+  const [branch, setBranch] = useState('')
+  const [staff, setStaff] = useState([])
+  const [dsr, setDsr] = useState('')
   useEffect(() => {
-    api.get('/admin/monthly-report/settings').then((r) => { setEmail(r.data?.data?.email || ''); setDefaultEmail(r.data?.data?.default_email || '') }).catch(() => {})
+    api.get('/admin/monthly-report/settings').then((r) => {
+      setEmail(r.data?.data?.email || ''); setDefaultEmail(r.data?.data?.default_email || ''); setBranches(r.data?.data?.branches || [])
+    }).catch(() => {})
+    api.get('/admin/staff?limit=200').then((r) => setStaff((r.data?.data || r.data)?.staff || [])).catch(() => {})
   }, [])
-  const download = async () => {
-    setBusy('pdf')
+  const year = String(month).slice(0, 4)
+  const label = period === 'year' ? `Year ${year}` : monthName(month)
+  const qs = () => {
+    const p = new URLSearchParams(period === 'year' ? { year } : { month })
+    if (branch) p.set('branch', branch)
+    return p
+  }
+  const slug = `dan-dor-report-${period === 'year' ? year : month}${branch ? `-${branch.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}`
+  const download = async (format) => {
+    setBusy(format)
     try {
-      const r = await api.get(`/admin/monthly-report?month=${month}`, { responseType: 'blob' })
-      await saveBlob(r.data, `dan-dor-monthly-report-${month}.pdf`)
+      const p = qs(); if (format === 'xlsx') p.set('format', 'xlsx')
+      const r = await api.get(`/admin/monthly-report?${p}`, { responseType: 'blob', timeout: 180000 })
+      await saveBlob(r.data, `${slug}.${format}`)
       toast.success('Report downloaded.')
     } catch { toast.error('Could not make the report. Try again.') } finally { setBusy('') }
   }
@@ -49,30 +66,71 @@ function MonthlyReportCard({ month }) {
     } catch (err) { toast.error(err?.response?.data?.message || 'Could not save.') }
   }
   const sendNow = async () => {
-    if (!window.confirm(`Email the ${monthName(month)} report now and text the summary to the company numbers?`)) return
+    if (!window.confirm(`Email the ${monthName(month)} report (PDF + Excel) now and text the summary to the company numbers?`)) return
     setBusy('send')
     try {
       const r = await api.post('/admin/monthly-report/send', { month })
       toast.success(r.data?.message || 'Sent.', { duration: 8000 })
     } catch (err) { toast.error(err?.response?.data?.message || 'Could not send.') } finally { setBusy('') }
   }
+  const dsrDownload = async () => {
+    if (!dsr) { toast.error('Choose a DSR.'); return }
+    setBusy('dsr')
+    try {
+      const r = await api.get(`/admin/staff/${dsr}/statement?month=${month}`, { responseType: 'blob', timeout: 120000 })
+      const name = (staff.find((x) => x._id === dsr)?.name || 'dsr').toLowerCase().replace(/[^a-z0-9]+/g, '-')
+      await saveBlob(r.data, `dsr-statement-${month}-${name}.pdf`)
+    } catch { toast.error('Could not make the statement.') } finally { setBusy('') }
+  }
+  const sel = 'bg-white/10 rounded-xl px-3 py-2 text-sm font-semibold text-white'
   return (
     <div className="bg-gray-900 text-white rounded-2xl p-4 mb-3">
-      <p className="text-sm font-bold">📄 Monthly report for the CEO</p>
+      <p className="text-sm font-bold">📄 Reports for the CEO</p>
       <p className="text-xs text-white/70 mt-1">
-        Everything for {monthName(month)} in one PDF: summary, every payment, customers who owe and how much, phones in stock, branches and DSRs.
-        It is emailed automatically on the 1st of each month{email || defaultEmail ? ` to ${email || defaultEmail}` : ''}, and the summary is texted to the company numbers.
+        Summary with charts, profit and loss, money expected next month, who changed what, bad-debt watch, stock movement,
+        every sale and payment, customers who owe, and phones in stock.
       </p>
       <div className="flex flex-wrap gap-2 mt-3">
-        <button onClick={download} disabled={!!busy} className="flex-1 min-w-[150px] py-2.5 rounded-xl bg-orange-600 font-bold text-sm disabled:opacity-60">
-          {busy === 'pdf' ? 'Making the PDF…' : `Download ${monthName(month)} (PDF)`}
+        <select value={period} onChange={(e) => setPeriod(e.target.value)} className={sel} aria-label="Report period">
+          <option className="text-gray-900" value="month">{monthName(month)}</option>
+          <option className="text-gray-900" value="year">Whole year {year}</option>
+        </select>
+        <select value={branch} onChange={(e) => setBranch(e.target.value)} className={sel} aria-label="Branch">
+          <option className="text-gray-900" value="">Whole company</option>
+          {branches.map((b) => <option className="text-gray-900" key={b} value={b}>{b} branch</option>)}
+          <option className="text-gray-900" value="Office">Office (admin sales)</option>
+        </select>
+      </div>
+      <div className="flex flex-wrap gap-2 mt-2">
+        <button onClick={() => download('pdf')} disabled={!!busy} className="flex-1 min-w-[150px] py-2.5 rounded-xl bg-orange-600 font-bold text-sm disabled:opacity-60">
+          {busy === 'pdf' ? 'Making the PDF…' : `PDF: ${label}${branch ? ` · ${branch}` : ''}`}
         </button>
-        <button onClick={sendNow} disabled={!!busy} className="py-2.5 px-3 rounded-xl bg-white/10 font-semibold text-sm disabled:opacity-60">
-          {busy === 'send' ? 'Sending…' : 'Email it now'}
+        <button onClick={() => download('xlsx')} disabled={!!busy} className="py-2.5 px-3 rounded-xl bg-green-700 font-bold text-sm disabled:opacity-60">
+          {busy === 'xlsx' ? 'Making…' : 'Excel'}
         </button>
-        <button onClick={changeEmail} className="py-2.5 px-3 rounded-xl bg-white/10 font-semibold text-sm">
-          {email ? 'Change email' : 'Set email'}
-        </button>
+      </div>
+      <div className="mt-3 pt-3 border-t border-white/10 text-xs text-white/70">
+        Emailed automatically on the 1st (last month, PDF + Excel){email || defaultEmail ? ` to ${email || defaultEmail}` : ''}. The company numbers also get a short SMS then,
+        and every Monday with last week's numbers.
+        <div className="flex flex-wrap gap-2 mt-2">
+          <button onClick={sendNow} disabled={!!busy} className="py-2 px-3 rounded-xl bg-white/10 font-semibold text-white disabled:opacity-60">
+            {busy === 'send' ? 'Sending…' : `Email ${monthName(month)} now`}
+          </button>
+          <button onClick={changeEmail} className="py-2 px-3 rounded-xl bg-white/10 font-semibold text-white">{email ? 'Change email' : 'Set email'}</button>
+        </div>
+      </div>
+      <div className="mt-3 pt-3 border-t border-white/10">
+        <p className="text-xs font-bold">DSR statement ({monthName(month)})</p>
+        <div className="flex flex-wrap gap-2 mt-2">
+          <select value={dsr} onChange={(e) => setDsr(e.target.value)} className={`${sel} flex-1 min-w-[150px]`} aria-label="DSR">
+            <option className="text-gray-900" value="">Choose a DSR…</option>
+            {staff.map((x) => <option className="text-gray-900" key={x._id} value={x._id}>{x.name}{x.staff_id ? ` (${x.staff_id})` : ''}</option>)}
+          </select>
+          <button onClick={dsrDownload} disabled={!!busy} className="py-2 px-3 rounded-xl bg-white/10 font-bold text-sm disabled:opacity-60">
+            {busy === 'dsr' ? 'Making…' : 'Download'}
+          </button>
+        </div>
+        <p className="text-[11px] text-white/50 mt-1">Sales, commission earned / paid / still owed, their customers and who is late. DSRs can also download their own from their dashboard.</p>
       </div>
     </div>
   )
@@ -140,7 +198,7 @@ export default function Business() {
 
         {loading && !d ? <Skeleton className="h-96 w-full" rounded="rounded-2xl" /> : !d ? null : (
           <div className={loading ? 'opacity-60 pointer-events-none' : ''}>
-            {month && <MonthlyReportCard month={month} />}
+            {month && <ReportsCard month={month} />}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
               <Kpi label="Phones sold" value={d.sold.count} note={changeNote(d.sold.change, 'last month')} tone={d.sold.change > 0 ? 'up' : d.sold.change < 0 ? 'down' : ''} />
               <Kpi label="Collected" value={short(d.collected.amount)}
