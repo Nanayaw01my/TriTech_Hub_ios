@@ -10,6 +10,60 @@ import { formatDistanceToNow } from 'date-fns'
 const ago = (d) => (d ? formatDistanceToNow(new Date(d), { addSuffix: true }) : 'never')
 const NET = { wifi: 'Wi-Fi', mobile: 'Mobile data', none: 'No internet', other: 'Online' }
 
+const APP_ROLES = [['phone', 'Phone & contacts'], ['messages', 'Messages'], ['camera', 'Camera'], ['settings', 'Settings'], ['whatsapp', 'WhatsApp'], ['browser', 'Browser (Chrome)']]
+
+/** Which apps staff phones may use; everything else is hidden and installs are blocked. */
+function AppPolicyCard() {
+  const [p, setP] = useState(null)
+  const [extra, setExtra] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    api.get('/admin/staff-phones/app-policy').then((r) => { setP(r.data?.data); setExtra((r.data?.data?.extra || []).join(', ')) }).catch(() => {})
+  }, [])
+  if (!p) return null
+  const allowOf = (k) => (p.allow?.[k] === undefined ? ['phone', 'messages', 'camera', 'settings'].includes(k) : !!p.allow[k])
+  const save = async (next) => {
+    setBusy(true)
+    try {
+      const body = { restrict: next.restrict, allow: next.allow, extra }
+      const r = await api.put('/admin/staff-phones/app-policy', body)
+      setP(next); toast.success(r.data?.message || 'Saved.', { duration: 7000 })
+    } catch (err) { toast.error(err?.response?.data?.message || 'Could not save.') } finally { setBusy(false) }
+  }
+  const toggle = (k) => save({ ...p, allow: { ...p.allow, [k]: !allowOf(k) } })
+  return (
+    <div className="bg-white rounded-2xl shadow-card p-5 mb-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-bold text-gray-900">Allowed apps on staff phones</h2>
+          <p className="text-xs text-gray-500">{p.restrict ? 'Only these apps work. Every other app is hidden and new apps cannot be installed.' : 'Off: staff phones can use and install any app.'}</p>
+        </div>
+        <button onClick={() => save({ ...p, restrict: !p.restrict })} disabled={busy}
+          className={`flex-shrink-0 px-3 py-2 rounded-xl text-xs font-bold ${p.restrict ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-700'}`}>
+          {p.restrict ? 'ON' : 'OFF'}
+        </button>
+      </div>
+      {p.restrict && (
+        <>
+          <p className="text-xs font-semibold text-gray-700 mt-3">Always allowed: the Dan &amp; Dor sales app and lock app, the keyboard, the home screen, the SIM menu (MoMo).</p>
+          <div className="grid grid-cols-2 gap-2 mt-2">
+            {APP_ROLES.map(([k, label]) => (
+              <label key={k} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${allowOf(k) ? 'border-green-300 bg-green-50' : 'border-gray-200'}`}>
+                <input type="checkbox" checked={allowOf(k)} disabled={busy} onChange={() => toggle(k)} className="w-4 h-4" /> {label}
+              </label>
+            ))}
+          </div>
+          <label className="block text-xs font-semibold text-gray-700 mt-3">Other apps (package names, comma separated)
+            <input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="e.g. com.mtn.momo" className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-xl text-sm font-normal" />
+          </label>
+          <button onClick={() => save(p)} disabled={busy} className="mt-2 px-4 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold disabled:opacity-50">Save other apps</button>
+          <p className="text-[11px] text-gray-400 mt-2">WhatsApp buttons in the sales app (pay links, reminders) need WhatsApp allowed. Changes reach phones at their next check-in.</p>
+        </>
+      )}
+    </div>
+  )
+}
+
 // Company phones used by staff (not for sale): their own QR / .bat, tracked,
 // logo wallpaper, SIM alerts, remote lock and wipe.
 export default function StaffPhones() {
@@ -138,6 +192,8 @@ export default function StaffPhones() {
               )}
             </div>
 
+            <AppPolicyCard />
+
             {phones.length === 0 ? (
               <div className="bg-white rounded-2xl p-10 text-center shadow-card">
                 <p className="text-gray-500 font-medium">No staff phones yet</p>
@@ -188,6 +244,14 @@ export default function StaffPhones() {
                       {st?.sales_app !== undefined && st?.sales_app !== null && (
                         <p className={`text-[11px] mt-1 ${st.sales_app && !st.sales_app.startsWith('error') ? 'text-green-700' : 'text-amber-700'}`}>
                           Sales app: {st.sales_app ? (st.sales_app.startsWith('error') ? `not installed yet (${st.sales_app.slice(7)})` : `installed (v${st.sales_app})`) : 'installing…'}
+                        </p>
+                      )}
+                      {st?.apps_hidden !== undefined && st?.apps_hidden !== null && (
+                        <p className="text-[11px] mt-1 text-gray-600">
+                          Apps: {p.apps_open ? 'all apps allowed on this phone' : st.apps_hidden >= 0 ? `only allowed apps (${st.apps_hidden} hidden)` : 'all apps (rule off)'}
+                          <button className="ml-2 font-bold text-orange-600" onClick={() => act(p, () => api.put(`/admin/staff-phones/${p._id}`, { apps_open: !p.apps_open }), 'Saved.')}>
+                            {p.apps_open ? 'Back to allowed apps only' : 'Allow all apps on this phone'}
+                          </button>
                         </p>
                       )}
                       {!st && p.enrolled && (

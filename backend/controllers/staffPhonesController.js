@@ -47,6 +47,7 @@ function view(d) {
     applied_state: a.applied_state || null,
     app_version: a.app_version || null,
     can_wipe: canWipe(d),
+    apps_open: !!d.staff_apps_open,
     status: a.status?.at ? a.status : null,
     sim_changed_at: a.sim_changed_at || null,
     sim_history: (a.sim_history || []).slice(-5).reverse(),
@@ -129,10 +130,12 @@ const updateStaffPhone = async (req, res) => {
       }
     }
     if (b.note !== undefined) d.staff_note = String(b.note || '').trim().slice(0, 120) || null;
+    if (b.apps_open !== undefined) d.staff_apps_open = !!b.apps_open;
     await d.save();
+    if (b.apps_open !== undefined) { try { await agent.pushCommand(d); } catch { /* next check-in */ } }
     await AuditLog.create({
       user_id: req.user._id, action: 'staff_phone_updated', ip_address: req.ip,
-      details: { device_id: d._id, model: d.model, imei: d.imei, used_by: d.used_by, note: d.staff_note },
+      details: { device_id: d._id, model: d.model, imei: d.imei, used_by: d.used_by, note: d.staff_note, apps_open: d.staff_apps_open },
     }).catch(() => {});
     return res.status(200).json({ success: true, message: 'Saved.' });
   } catch (error) {
@@ -194,4 +197,37 @@ const cancelWipeStaffPhone = async (req, res) => {
   }
 };
 
-module.exports = { listStaffPhones, staffComputerScript, updateStaffPhone, wipeStaffPhone, cancelWipeStaffPhone, appNumber };
+/** GET / PUT /api/admin/staff-phones/app-policy: which apps staff phones may use. */
+const PKG_RE = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/;
+const getAppPolicy = async (req, res) => {
+  const s = await Settings.getSingleton();
+  const sa = s.staff_apps || {};
+  return res.json({ success: true, data: { restrict: sa.restrict !== false, allow: sa.allow || {}, extra: sa.extra || [] } });
+};
+const setAppPolicy = async (req, res) => {
+  try {
+    const b = req.body || {};
+    const s = await Settings.getSingleton();
+    const cur = s.staff_apps || {};
+    const allow = { ...(cur.allow?.toObject ? cur.allow.toObject() : cur.allow || {}) };
+    for (const k of ['phone', 'messages', 'camera', 'settings', 'whatsapp', 'browser']) if (b.allow && b.allow[k] !== undefined) allow[k] = !!b.allow[k];
+    let extra = cur.extra || [];
+    if (b.extra !== undefined) {
+      extra = String(Array.isArray(b.extra) ? b.extra.join(',') : b.extra).split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+      const bad = extra.filter((x) => !PKG_RE.test(x));
+      if (bad.length) return res.status(400).json({ success: false, message: `Not an app package name: ${bad.join(', ')}` });
+    }
+    s.staff_apps = { restrict: b.restrict !== undefined ? !!b.restrict : cur.restrict !== false, allow, extra: [...new Set(extra)].slice(0, 30) };
+    s.markModified('staff_apps');
+    await s.save();
+    const phones = await Device.find({ kind: 'staff', 'agent.enrolled': true });
+    for (const d of phones) { try { await agent.pushCommand(d); } catch { /* next check-in */ } }
+    await AuditLog.create({ user_id: req.user._id, action: 'settings_updated', ip_address: req.ip, details: { staff_apps: s.staff_apps } }).catch(() => {});
+    return res.json({ success: true, message: s.staff_apps.restrict ? 'Saved. Staff phones apply it at their next check-in (usually within a few minutes).' : 'Saved. Staff phones can use all apps again.' });
+  } catch (error) {
+    logger.error('setAppPolicy error: %s', error.message);
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+};
+
+module.exports = { getAppPolicy, setAppPolicy, listStaffPhones, staffComputerScript, updateStaffPhone, wipeStaffPhone, cancelWipeStaffPhone, appNumber };

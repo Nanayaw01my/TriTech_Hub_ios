@@ -103,6 +103,8 @@ object SyncManager {
                 runCatching { Reminders.check(c) }
                 // Staff phones: install / update the Dan & Dor sales app.
                 if (desired != "released" && desired != "wipe") runCatching { SalesApp.offer(c, j) }
+                // Staff phones: only allowed apps (or everything back if the rule is off).
+                if (desired != "released" && desired != "wipe") runCatching { AppPolicy.apply(c, j) }
             }
         }
         // Offline: keep holding a not-yet-activated phone on the waiting page.

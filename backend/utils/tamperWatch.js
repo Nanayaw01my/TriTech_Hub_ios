@@ -160,6 +160,7 @@ async function noteStatus(device, status) {
     charging: typeof status.charging === 'boolean' ? status.charging : null,
     network: status.network ? String(status.network).slice(0, 20) : null,
     sales_app: status.sales_app !== undefined ? String(status.sales_app || '').slice(0, 40) : null,
+    apps_hidden: Number.isFinite(Number(status.apps_hidden)) && status.apps_hidden !== null && status.apps_hidden !== undefined ? Number(status.apps_hidden) : null,
     sims,
     at: new Date(),
   };

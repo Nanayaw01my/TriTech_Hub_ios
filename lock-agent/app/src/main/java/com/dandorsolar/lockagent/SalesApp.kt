@@ -84,6 +84,7 @@ object SalesApp {
         val file = File(c.cacheDir, "sales-app.apk")
         try {
             if (Updater.download(url, file) != sha) { Prefs.setCompanionError(c, "Download didn't match"); return }
+            AppPolicy.beforeOwnInstall(c) // installs may be blocked on this phone
             val installer = c.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
             params.setAppPackageName(pkg)
@@ -98,6 +99,7 @@ object SalesApp {
             }
         } catch (e: Exception) {
             Log.w(TAG, "Sales app install failed: ${e.message}")
+            AppPolicy.afterOwnInstall(c)
             Prefs.setCompanionError(c, e.message ?: "install failed")
         } finally {
             runCatching { file.delete() }
@@ -116,6 +118,7 @@ class CompanionWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
 class CompanionStatusReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        AppPolicy.afterOwnInstall(context)
         if (status == PackageInstaller.STATUS_SUCCESS) {
             Prefs.setCompanionError(context, "")
             SalesApp.protect(context, Prefs.companionPkg(context))

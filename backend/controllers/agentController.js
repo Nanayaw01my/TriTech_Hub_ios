@@ -101,6 +101,15 @@ async function lockInfoFor(device) {
       brand_logo_url: logo,
       // The Dan & Dor sales app, installed and kept up to date on staff phones.
       companion_app: agent.companionAppInfo(),
+      // Only these apps work on the phone; everything else is hidden and new
+      // installs are blocked (our two apps always stay).
+      app_policy: (() => {
+        const sa = settings?.staff_apps || {};
+        const restrict = sa.restrict !== false && !device.staff_apps_open;
+        const allow = sa.allow || {};
+        const roles = ['phone', 'messages', 'camera', 'settings', 'whatsapp', 'browser'].filter((k) => (allow[k] === undefined ? ['phone', 'messages', 'camera', 'settings'].includes(k) : !!allow[k]));
+        return { restrict, roles, extra: (sa.extra || []).filter(Boolean).slice(0, 30) };
+      })(),
       pay_url: '',
       amount_due: 0,
       frp_accounts: frpAccounts,

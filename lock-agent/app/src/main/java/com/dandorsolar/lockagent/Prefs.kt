@@ -114,6 +114,12 @@ object Prefs {
     fun companionError(c: Context): String = p(c).getString("cmp_err", "") ?: ""
     fun setCompanionError(c: Context, v: String) = p(c).edit().putString("cmp_err", v).apply()
 
+    /** Staff phones: allowed-apps rule on, and the apps we hid (to bring back later). */
+    fun appsRestricted(c: Context): Boolean = p(c).getBoolean("apps_restricted", false)
+    fun setAppsRestricted(c: Context, v: Boolean) = p(c).edit().putBoolean("apps_restricted", v).apply()
+    fun hiddenApps(c: Context): Set<String> = p(c).getStringSet("hidden_apps", emptySet())?.toSet() ?: emptySet()
+    fun setHiddenApps(c: Context, v: Set<String>) = p(c).edit().putStringSet("hidden_apps", HashSet(v)).apply()
+
     /** "stock" (a phone for sale) or "staff" (company phone used by staff). */
     fun phoneKind(c: Context): String = p(c).getString("phone_kind", "stock") ?: "stock"
     fun setPhoneKind(c: Context, v: String) = p(c).edit().putString("phone_kind", v).apply()

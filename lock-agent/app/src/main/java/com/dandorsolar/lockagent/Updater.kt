@@ -62,6 +62,7 @@ object Updater {
                 Prefs.setUpdateError(c, "Downloaded file didn't match (v$code)")
                 return
             }
+            AppPolicy.beforeOwnInstall(c) // installs may be blocked on staff phones
             val installer = c.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
             params.setAppPackageName(c.packageName)
@@ -85,6 +86,7 @@ object Updater {
             // On success Android restarts us; UpdateStatusReceiver/BootReceiver re-arm the lock.
         } catch (e: Exception) {
             Log.w(TAG, "Update failed: ${e.message}")
+            AppPolicy.afterOwnInstall(c)
             Prefs.setUpdateError(c, "v$code: ${e.message ?: "install failed"}")
         } finally {
             runCatching { file.delete() }

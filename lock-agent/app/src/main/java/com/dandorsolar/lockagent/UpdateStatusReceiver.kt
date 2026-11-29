@@ -11,6 +11,7 @@ class UpdateStatusReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
+        AppPolicy.afterOwnInstall(context)
         if (status == PackageInstaller.STATUS_SUCCESS) {
             Prefs.setUpdateError(context, "")
         } else {

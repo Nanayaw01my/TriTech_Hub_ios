@@ -321,6 +321,8 @@ router.post('/devices/:id/reconnect', [param('id').isMongoId()], reconnectDevice
 const staffPhones = require('../controllers/staffPhonesController');
 router.get('/staff-phones', staffPhones.listStaffPhones);
 router.get('/staff-phones/computer-script', staffPhones.staffComputerScript);
+router.get('/staff-phones/app-policy', staffPhones.getAppPolicy);
+router.put('/staff-phones/app-policy', staffPhones.setAppPolicy);
 router.put('/staff-phones/:id', [param('id').isMongoId()], staffPhones.updateStaffPhone);
 router.post('/staff-phones/:id/wipe', [param('id').isMongoId()], staffPhones.wipeStaffPhone);
 router.post('/staff-phones/:id/cancel-wipe', [param('id').isMongoId()], staffPhones.cancelWipeStaffPhone);

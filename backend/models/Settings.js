@@ -36,6 +36,20 @@ const SettingsSchema = new mongoose.Schema(
     monthly_sales_target: { type: Number, default: null, min: 0 },
     // Where the monthly CEO report is emailed on the 1st (null = ADMIN_EMAIL).
     ceo_report_email: { type: String, trim: true, lowercase: true, default: null },
+    // Staff phones: only allowed apps work (others hidden, no new installs).
+    staff_apps: {
+      restrict: { type: Boolean, default: true },
+      allow: {
+        phone: { type: Boolean, default: true },
+        messages: { type: Boolean, default: true },
+        camera: { type: Boolean, default: true },
+        settings: { type: Boolean, default: true },
+        whatsapp: { type: Boolean, default: false },
+        browser: { type: Boolean, default: false },
+      },
+      // Extra apps by package name (e.g. com.mtn.momo).
+      extra: [{ type: String, trim: true }],
+    },
     // Shop management system sync (Field Dispatch -> DSR product stock): last run.
     shop_sync: { type: mongoose.Schema.Types.Mixed, default: null },
     // Same idea for company phones used by staff ("Staff phone" QR / .bat).
