@@ -34,6 +34,8 @@ const SettingsSchema = new mongoose.Schema(
     stock_enrollment_token: { type: String, default: null },
     // Business dashboard: phones the company aims to sell each month (null = not set).
     monthly_sales_target: { type: Number, default: null, min: 0 },
+    // Where the monthly CEO report is emailed on the 1st (null = ADMIN_EMAIL).
+    ceo_report_email: { type: String, trim: true, lowercase: true, default: null },
     // Same idea for company phones used by staff ("Staff phone" QR / .bat).
     staff_enrollment_token: { type: String, default: null },
     // Factory Reset Protection: company Google accounts. After a recovery-mode

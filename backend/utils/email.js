@@ -579,6 +579,7 @@ const emailConfigured = () =>
   !!(process.env.MAILERSEND_API_KEY || (process.env.EMAIL_USER && process.env.EMAIL_PASS));
 
 module.exports = {
+  send,
   emailConfigured,
   sendPasswordResetEmail,
   sendPaymentConfirmationEmail,

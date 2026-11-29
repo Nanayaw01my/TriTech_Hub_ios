@@ -180,6 +180,45 @@ router.get('/business-dashboard', async (req, res) => {
     return res.status(500).json({ success: false, message: 'Server error.' });
   }
 });
+// Monthly CEO report (PDF) for ?month=YYYY-MM (default: last month).
+router.get('/monthly-report', async (req, res) => {
+  try {
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? req.query.month : undefined;
+    const { pdf, filename } = await require('../utils/monthlyReport').monthlyReport(month);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.status(200).send(pdf);
+  } catch (e) {
+    require('../utils/logger').error('monthly-report error: %s', e.stack || e.message);
+    return res.status(500).json({ success: false, message: 'Could not make the report.' });
+  }
+});
+router.get('/monthly-report/settings', async (req, res) => {
+  const s = await require('../models/Settings').getSingleton();
+  return res.status(200).json({ success: true, data: { email: s.ceo_report_email || '', default_email: process.env.ADMIN_EMAIL || '' } });
+});
+router.put('/monthly-report/settings', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ success: false, message: 'Type a valid email address.' });
+    const s = await require('../models/Settings').getSingleton();
+    s.ceo_report_email = email || null;
+    await s.save();
+    await require('../models/AuditLog').create({ user_id: req.user._id, action: 'settings_updated', details: { ceo_report_email: email || null }, ip_address: req.ip }).catch(() => {});
+    return res.status(200).json({ success: true, message: email ? `The monthly report will be emailed to ${email}.` : 'Report email removed.' });
+  } catch (e) {
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+});
+router.post('/monthly-report/send', async (req, res) => {
+  try {
+    const month = /^\d{4}-\d{2}$/.test(String(req.body?.month || '')) ? req.body.month : undefined;
+    const r = await require('../utils/monthlyReport').sendMonthlyReport({ month });
+    return res.status(200).json({ success: true, message: r.emailed ? `Report emailed to ${r.to}, and the summary texted to the company numbers.` : 'Summary texted. The email was not sent: set a report email and check the email settings.' });
+  } catch (e) {
+    return res.status(500).json({ success: false, message: 'Could not send the report.' });
+  }
+});
 router.put('/business-dashboard/target', async (req, res) => {
   try {
     const raw = req.body?.phones;

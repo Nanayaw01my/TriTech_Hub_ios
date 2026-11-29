@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import api from '../../api/axios'
 import toast from 'react-hot-toast'
 import Skeleton from '../../components/Skeleton'
+import { saveBlob } from '../../utils/download'
 
 const ghs = (n) => `GH₵${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
 const short = (n) => {
@@ -22,6 +23,60 @@ const shift = (key, by) => {
 }
 // Sequential: later = darker (one hue).
 const LATE_SHADES = ['#fdba74', '#f97316', '#c2410c', '#7c2d12']
+
+/** Monthly CEO report: download the PDF, choose who gets it by email on the 1st, send it now. */
+function MonthlyReportCard({ month }) {
+  const [busy, setBusy] = useState('')
+  const [email, setEmail] = useState('')
+  const [defaultEmail, setDefaultEmail] = useState('')
+  useEffect(() => {
+    api.get('/admin/monthly-report/settings').then((r) => { setEmail(r.data?.data?.email || ''); setDefaultEmail(r.data?.data?.default_email || '') }).catch(() => {})
+  }, [])
+  const download = async () => {
+    setBusy('pdf')
+    try {
+      const r = await api.get(`/admin/monthly-report?month=${month}`, { responseType: 'blob' })
+      await saveBlob(r.data, `dan-dor-monthly-report-${month}.pdf`)
+      toast.success('Report downloaded.')
+    } catch { toast.error('Could not make the report. Try again.') } finally { setBusy('') }
+  }
+  const changeEmail = async () => {
+    const v = window.prompt('Email the monthly report to (on the 1st of each month):', email || defaultEmail)
+    if (v === null) return
+    try {
+      const r = await api.put('/admin/monthly-report/settings', { email: v.trim() })
+      setEmail(v.trim()); toast.success(r.data?.message || 'Saved.')
+    } catch (err) { toast.error(err?.response?.data?.message || 'Could not save.') }
+  }
+  const sendNow = async () => {
+    if (!window.confirm(`Email the ${monthName(month)} report now and text the summary to the company numbers?`)) return
+    setBusy('send')
+    try {
+      const r = await api.post('/admin/monthly-report/send', { month })
+      toast.success(r.data?.message || 'Sent.', { duration: 8000 })
+    } catch (err) { toast.error(err?.response?.data?.message || 'Could not send.') } finally { setBusy('') }
+  }
+  return (
+    <div className="bg-gray-900 text-white rounded-2xl p-4 mb-3">
+      <p className="text-sm font-bold">📄 Monthly report for the CEO</p>
+      <p className="text-xs text-white/70 mt-1">
+        Everything for {monthName(month)} in one PDF: summary, every payment, customers who owe and how much, phones in stock, branches and DSRs.
+        It is emailed automatically on the 1st of each month{email || defaultEmail ? ` to ${email || defaultEmail}` : ''}, and the summary is texted to the company numbers.
+      </p>
+      <div className="flex flex-wrap gap-2 mt-3">
+        <button onClick={download} disabled={!!busy} className="flex-1 min-w-[150px] py-2.5 rounded-xl bg-orange-600 font-bold text-sm disabled:opacity-60">
+          {busy === 'pdf' ? 'Making the PDF…' : `Download ${monthName(month)} (PDF)`}
+        </button>
+        <button onClick={sendNow} disabled={!!busy} className="py-2.5 px-3 rounded-xl bg-white/10 font-semibold text-sm disabled:opacity-60">
+          {busy === 'send' ? 'Sending…' : 'Email it now'}
+        </button>
+        <button onClick={changeEmail} className="py-2.5 px-3 rounded-xl bg-white/10 font-semibold text-sm">
+          {email ? 'Change email' : 'Set email'}
+        </button>
+      </div>
+    </div>
+  )
+}
 
 function Kpi({ label, value, note, tone }) {
   return (
@@ -85,6 +140,7 @@ export default function Business() {
 
         {loading && !d ? <Skeleton className="h-96 w-full" rounded="rounded-2xl" /> : !d ? null : (
           <div className={loading ? 'opacity-60 pointer-events-none' : ''}>
+            {month && <MonthlyReportCard month={month} />}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
               <Kpi label="Phones sold" value={d.sold.count} note={changeNote(d.sold.change, 'last month')} tone={d.sold.change > 0 ? 'up' : d.sold.change < 0 ? 'down' : ''} />
               <Kpi label="Collected" value={short(d.collected.amount)}
