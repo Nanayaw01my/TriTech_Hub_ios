@@ -520,6 +520,17 @@ const startScheduler = () => {
   setTimeout(() => require('./smsCredit').checkSmsCredit().catch(() => {}), 3 * 60 * 1000);
   logger.info('[Scheduler] SMS credit check scheduled: daily at 09:10.');
 
+  // Products: mark late installments and send reminders, daily 08:40.
+  cron.schedule('40 8 * * *', async () => {
+    try { await require('./products').productReminders(); } catch (e) { logger.error('[products] reminders: %s', e.message); }
+  });
+  // Shop system sync (Field Dispatch), every 10 minutes when configured.
+  cron.schedule('*/10 * * * *', async () => {
+    const ss = require('./shopSync');
+    if (!ss.syncConfigured()) return;
+    try { await ss.runShopSync({}); } catch (e) { logger.warn('[shop-sync] %s', e.message); }
+  });
+
   // Every Monday 07:20: last week's numbers by SMS to the company numbers.
   cron.schedule('20 7 * * 1', async () => {
     try { await require('./statements').sendWeeklySms(); } catch (e) { logger.error('[weekly-report] %s', e.message); }

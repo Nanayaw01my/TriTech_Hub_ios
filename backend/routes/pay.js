@@ -21,6 +21,11 @@ const findLimiter = rateLimit({
   message: { success: false, message: 'Too many tries. Please wait 15 minutes.' },
 });
 router.post('/find', findLimiter, findPayLink);
+// Product sales: /ps/<token> page.
+const productCtl = require('../controllers/productController');
+router.get('/product/:token', payLimiter, productCtl.payInfo);
+router.post('/product/:token/initialize', payLimiter, productCtl.payInit);
+router.get('/product/:token/verify/:reference', payLimiter, productCtl.payVerify);
 router.get('/:token', payLimiter, getPayInfo);
 router.post('/:token/initialize', payLimiter, initPayLink);
 router.get('/:token/verify/:reference', payLimiter, verifyPayLink);

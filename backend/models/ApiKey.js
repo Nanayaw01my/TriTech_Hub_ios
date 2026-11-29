@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
  * /api/v1. Only a hash of the key is stored; the key itself is shown once,
  * when it's created.
  */
-const SCOPES = ['sales:read', 'payments:read', 'stock:read', 'payments:write'];
+const SCOPES = ['sales:read', 'payments:read', 'stock:read', 'payments:write', 'products:read', 'stock:write'];
 
 const ApiKeySchema = new mongoose.Schema(
   {

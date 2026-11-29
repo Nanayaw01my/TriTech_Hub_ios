@@ -25,6 +25,9 @@ router.get('/sales/summary', requireApiKey('sales:read'), api.salesSummary);
 router.get('/payments', requireApiKey('payments:read'), api.listPayments);
 router.post('/payments', requireApiKey('payments:write'), api.recordPayment);
 router.get('/stock', requireApiKey('stock:read'), api.listStock);
+router.get('/products', requireApiKey('products:read'), api.listProducts);
+router.get('/product-sales', requireApiKey('products:read'), api.listProductSales);
+router.post('/dispatches', requireApiKey('stock:write'), api.pushDispatches);
 
 router.use((req, res) => res.status(404).json({ success: false, error: { code: 'not_found', message: 'No such API endpoint. See the API guide.' } }));
 

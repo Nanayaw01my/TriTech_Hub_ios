@@ -8,6 +8,8 @@ const SCOPE_LABEL = {
   'payments:read': 'Read payments',
   'stock:read': 'Read phones / stock',
   'payments:write': 'Record payments taken at the shop',
+  'products:read': 'Read products and product sales',
+  'stock:write': 'Send Field Dispatch (products to DSRs)',
 }
 
 /** Keys for other systems (e.g. the shop management system) to use the API. */

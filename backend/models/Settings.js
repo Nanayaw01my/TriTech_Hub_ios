@@ -36,6 +36,8 @@ const SettingsSchema = new mongoose.Schema(
     monthly_sales_target: { type: Number, default: null, min: 0 },
     // Where the monthly CEO report is emailed on the 1st (null = ADMIN_EMAIL).
     ceo_report_email: { type: String, trim: true, lowercase: true, default: null },
+    // Shop management system sync (Field Dispatch -> DSR product stock): last run.
+    shop_sync: { type: mongoose.Schema.Types.Mixed, default: null },
     // Same idea for company phones used by staff ("Staff phone" QR / .bat).
     staff_enrollment_token: { type: String, default: null },
     // Factory Reset Protection: company Google accounts. After a recovery-mode

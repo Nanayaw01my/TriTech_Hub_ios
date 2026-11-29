@@ -371,4 +371,54 @@ const recordPayment = wrap(async (req, res) => {
 /** GET /api/v1/me — check a key works and see what it may do. */
 const whoAmI = (req, res) => res.status(200).json({ success: true, data: { name: req.apiKey.name, permissions: req.apiKey.scopes } });
 
-module.exports = { listSales, salesSummary, listPayments, listStock, recordPayment, whoAmI };
+// ── Products (solar & other products) ────────────────────────────────────
+/** GET /api/v1/products: catalog + how many each DSR holds. */
+async function listProducts(req, res) {
+  try {
+    const Product = require('../models/Product');
+    const ProductStock = require('../models/ProductStock');
+    const [products, stock] = await Promise.all([
+      Product.find({ active: true }).sort({ name: 1 }).lean(),
+      ProductStock.find({ qty: { $ne: 0 } }).populate({ path: 'staff_id', select: 'name staff_id' }).lean(),
+    ]);
+    return res.json({ success: true, data: products.map((p) => ({
+      id: p._id, name: p.name, sku: p.sku, external_id: p.external_id, category: p.category, price: p.price,
+      installment: p.installment?.enabled ? p.installment : null,
+      with_dsrs: stock.filter((s) => String(s.product_id) === String(p._id)).map((s) => ({ dsr: s.staff_id?.name || null, staff_id: s.staff_id?.staff_id || null, qty: s.qty })),
+    })) });
+  } catch (e) { return apiError(res, 500, 'server_error', 'Try again later.'); }
+}
+/** GET /api/v1/product-sales?from&to: products sold by DSRs. */
+async function listProductSales(req, res) {
+  try {
+    const ProductSale = require('../models/ProductSale');
+    const q = { status: { $ne: 'cancelled' } };
+    const r = dateRange(req.query);
+    if (r) q.createdAt = r;
+    const pg = paging(req.query);
+    const [rows, total] = await Promise.all([
+      ProductSale.find(q).sort({ createdAt: -1 }).skip(pg.skip).limit(pg.limit).populate({ path: 'product_id', select: 'external_id sku' }).populate({ path: 'staff_id', select: 'name staff_id' }).lean(),
+      ProductSale.countDocuments(q),
+    ]);
+    return res.json({ success: true, data: rows.map((s) => ({
+      id: s._id, sale_no: s.sale_no, date: s.createdAt, product: s.product_name, product_external_id: s.product_id?.external_id || null, sku: s.product_id?.sku || null,
+      qty: s.qty, mode: s.mode, total: s.total, paid: s.paid_total, balance: s.balance, status: s.status,
+      customer: { name: s.customer?.name, phone: s.customer?.phone }, dsr: s.staff_id ? { name: s.staff_id.name, staff_id: s.staff_id.staff_id } : null,
+    })), page: pg.page, limit: pg.limit, total, has_more: pg.skip + rows.length < total });
+  } catch (e) {
+    if (e instanceof BadRequest) return apiError(res, 400, 'bad_request', e.message);
+    return apiError(res, 500, 'server_error', 'Try again later.');
+  }
+}
+/** POST /api/v1/dispatches: the shop system sends Field Dispatch records. */
+async function pushDispatches(req, res) {
+  try {
+    const { listOf, importDispatches } = require('./shopSync');
+    const records = Array.isArray(req.body) ? req.body : listOf(req.body).length ? listOf(req.body) : [req.body];
+    if (!records.length || records.length > 500) return apiError(res, 400, 'bad_request', 'Send 1 to 500 dispatch records.');
+    const stats = await importDispatches(records, { source: 'shop_push' });
+    return res.json({ success: true, data: stats });
+  } catch (e) { return apiError(res, 500, 'server_error', 'Try again later.'); }
+}
+
+module.exports = { listSales, salesSummary, listPayments, listStock, recordPayment, whoAmI, listProducts, listProductSales, pushDispatches };

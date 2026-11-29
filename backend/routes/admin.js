@@ -207,6 +207,32 @@ router.get('/monthly-report', async (req, res) => {
     return res.status(500).json({ success: false, message: 'Could not make the report.' });
   }
 });
+// ── Products (solar & other products sold by DSRs) ─────────────────────────
+const productCtl = require('../controllers/productController');
+router.get('/products', productCtl.listProducts);
+router.post('/products', productCtl.createProduct);
+router.put('/products/:id', productCtl.updateProduct);
+router.get('/product-stock', productCtl.listStock);
+router.post('/product-stock/dispatch', productCtl.dispatch);
+router.post('/product-stock/return', productCtl.returnStock);
+router.post('/product-stock/set', productCtl.setStockCount);
+router.get('/product-sales', productCtl.listSales);
+router.post('/product-sales/:id/payment', productCtl.recordPayment);
+router.post('/product-sales/:id/cancel', productCtl.cancelSale);
+router.get('/product-sync', async (req, res) => {
+  const s = await require('../models/Settings').getSingleton();
+  const { syncConfigured } = require('../utils/shopSync');
+  return res.json({ success: true, data: { configured: syncConfigured(), last: s.shop_sync || null } });
+});
+router.post('/product-sync/run', async (req, res) => {
+  try {
+    const r = await require('../utils/shopSync').runShopSync({ by: req.user._id });
+    return res.json({ success: true, message: r.message, data: r });
+  } catch (e) {
+    return res.status(e.status || 500).json({ success: false, message: e.status ? e.message : 'Sync failed.' });
+  }
+});
+
 // DSR monthly statement and customer statement (PDF).
 router.get('/staff/:id/statement', [param('id').isMongoId()], async (req, res) => {
   try {

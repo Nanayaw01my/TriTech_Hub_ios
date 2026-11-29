@@ -558,6 +558,12 @@ async function applyPaystackCharge(paystackData) {
     logger.info(`Paystack: sample-page test payment ${paystackData.reference} (GHS ${paystackData.amount / 100}) — not linked to any customer.`);
     return { ok: false, skipped: true, message: 'Sample-page test payment (not a customer payment).' };
   }
+  // Solar & other products: their own sale record (no phone, no plan).
+  if (metadata.type === 'product_sale') {
+    const r = await require('../utils/products').applyPaystack(paystackData);
+    logger.info(`Paystack: product sale ${paystackData.reference} — ${r.message}`);
+    return { ok: !!r.ok, duplicate: !!r.duplicate, message: r.message };
+  }
   // A sale's DEPOSIT activates the plan instead of counting as an installment.
   if (metadata.type === 'down_payment') {
     const r = await recordDeposit(paystackData);
