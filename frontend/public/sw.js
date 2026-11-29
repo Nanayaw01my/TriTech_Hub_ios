@@ -1,5 +1,5 @@
-const CACHE = 'dandor-v3';
-const STATIC_CACHE = 'dandor-static-v3';
+const CACHE = 'dandor-v4';
+const STATIC_CACHE = 'dandor-static-v4';
 
 // App shell files to pre-cache on install
 const PRECACHE = [
