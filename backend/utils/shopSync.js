@@ -129,6 +129,59 @@ async function importDispatches(records, { source = 'shop_sync', by = null } = {
   return stats;
 }
 
+// ── ITTEK Solution: mirror what is really out on each agent's field sheets ──
+
+/** ITTEK's /api/field-link/dispatches: sheets with per-line "out" quantities. */
+const isIttek = (records) => records.length > 0 && Array.isArray(records[0]?.items) && records[0].items.some((i) => i && i.out !== undefined && i.quantity_issued !== undefined);
+
+/**
+ * Set each matched DSR's stock of each ITTEK product to: still out on their
+ * open sheets − what they already sold in this app that ITTEK has not put on a
+ * sheet yet. Returns at the counter and closed sheets come off too.
+ */
+async function mirrorSheets(sheets, { by = null } = {}) {
+  const ProductSale = require('../models/ProductSale');
+  const ProductStock = require('../models/ProductStock');
+  const { setStock } = require('./products');
+  const findStaff = await staffIndex();
+  const stats = { records: sheets.length, mode: 'ittek', lines_added: 0, already_had: 0, skipped: 0, new_products: 0, updated_products: 0, corrected: 0, unmatched: [], problems: [] };
+  const want = new Map(); // `${staff}|${product}` -> qty out on sheets
+  const applied = new Set();
+  const matchedStaff = new Set();
+  for (const d of sheets) {
+    (d.app_sale_ids || []).forEach((x) => applied.add(String(x)));
+    const a = d.agent || {};
+    const staff = findStaff({ phone: a.phone, email: a.email, name: a.name, code: a.username });
+    if (!staff) { if (d.status !== 'closed') stats.unmatched.push({ dispatch: d.dispatch_no || d.id, dsr: a.name || a.phone || 'unknown' }); continue; }
+    matchedStaff.add(String(staff._id));
+    for (const i of d.items || []) {
+      const product = await findOrCreateProduct({ ext: i.product_id, sku: i.sku || i.barcode, name: i.name, category: i.category, price: i.unit_price }, stats);
+      if (!product) continue;
+      const k = `${staff._id}|${product._id}`;
+      want.set(k, (want.get(k) || 0) + Math.max(0, Number(i.out) || 0));
+    }
+  }
+  // Products from ITTEK that a matched DSR holds but no sheet lists any more.
+  const held = await ProductStock.find({ staff_id: { $in: [...matchedStaff] }, qty: { $ne: 0 } }).populate({ path: 'product_id', select: 'external_id' }).lean();
+  for (const h of held) if (h.product_id?.external_id) { const k = `${h.staff_id}|${h.product_id._id}`; if (!want.has(k)) want.set(k, 0); }
+  // Sales made here and not yet on a sheet there.
+  const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+  const recent = await ProductSale.find({ staff_id: { $in: [...matchedStaff] }, status: { $ne: 'cancelled' }, createdAt: { $gte: since } }).select('staff_id product_id qty').lean();
+  const pending = new Map();
+  for (const s of recent) if (!applied.has(String(s._id))) { const k = `${s.staff_id}|${s.product_id}`; pending.set(k, (pending.get(k) || 0) + s.qty); }
+  for (const [k, out] of want) {
+    const [staffId, productId] = k.split('|');
+    const target = Math.max(0, out - (pending.get(k) || 0));
+    const cur = await ProductStock.findOne({ staff_id: staffId, product_id: productId }).select('qty').lean();
+    if ((cur?.qty || 0) !== target) {
+      await setStock({ productId, staffId, qty: target, by, note: 'Matched to ITTEK field sheets' });
+      stats.corrected += 1;
+    } else stats.already_had += 1;
+  }
+  stats.unmatched = stats.unmatched.slice(0, 50);
+  return stats;
+}
+
 /** Fetch from the shop system and import. */
 async function runShopSync({ by = null } = {}) {
   if (!syncConfigured()) {
@@ -156,11 +209,14 @@ async function runShopSync({ by = null } = {}) {
       url = typeof next === 'string' && /^https?:\/\//.test(next) ? next : null;
       params = {};
     }
-    const stats = await importDispatches(records, { source: 'shop_sync', by });
+    const stats = isIttek(records) ? await mirrorSheets(records, { by }) : await importDispatches(records, { source: 'shop_sync', by });
     settings.shop_sync = { ...stats, last_at: started, last_ok_at: started, ok: true, error: null };
     settings.markModified('shop_sync');
     await settings.save();
-    const msg = `Synced: ${stats.lines_added} new dispatch line(s)${stats.new_products ? `, ${stats.new_products} new product(s)` : ''}${stats.unmatched.length ? `, ${stats.unmatched.length} not matched to a DSR` : ''}.`;
+    const msg = stats.mode === 'ittek'
+      ? `Synced with ITTEK: ${stats.corrected} DSR stock count(s) updated${stats.new_products ? `, ${stats.new_products} new product(s)` : ''}${stats.unmatched.length ? `, ${stats.unmatched.length} sheet(s) not matched to a DSR` : ''}.`
+      : `Synced: ${stats.lines_added} new dispatch line(s)${stats.new_products ? `, ${stats.new_products} new product(s)` : ''}${stats.unmatched.length ? `, ${stats.unmatched.length} not matched to a DSR` : ''}.`;
+    if (stats.corrected) logger.info('[shop-sync] %s', msg);
     if (stats.lines_added || stats.unmatched.length) logger.info('[shop-sync] %s', msg);
     return { ...stats, message: msg };
   } catch (e) {
@@ -172,4 +228,4 @@ async function runShopSync({ by = null } = {}) {
   }
 }
 
-module.exports = { syncConfigured, runShopSync, importDispatches, normalize, listOf };
+module.exports = { syncConfigured, runShopSync, importDispatches, mirrorSheets, isIttek, normalize, listOf };

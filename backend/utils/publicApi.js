@@ -397,19 +397,42 @@ async function listProductSales(req, res) {
     if (r) q.createdAt = r;
     const pg = paging(req.query);
     const [rows, total] = await Promise.all([
-      ProductSale.find(q).sort({ createdAt: -1 }).skip(pg.skip).limit(pg.limit).populate({ path: 'product_id', select: 'external_id sku' }).populate({ path: 'staff_id', select: 'name staff_id' }).lean(),
+      ProductSale.find(q).sort({ createdAt: -1 }).skip(pg.skip).limit(pg.limit).populate({ path: 'product_id', select: 'external_id sku' }).populate({ path: 'staff_id', select: 'name staff_id phone email' }).lean(),
       ProductSale.countDocuments(q),
     ]);
     return res.json({ success: true, data: rows.map((s) => ({
       id: s._id, sale_no: s.sale_no, date: s.createdAt, product: s.product_name, product_external_id: s.product_id?.external_id || null, sku: s.product_id?.sku || null,
       qty: s.qty, mode: s.mode, total: s.total, paid: s.paid_total, balance: s.balance, status: s.status,
-      customer: { name: s.customer?.name, phone: s.customer?.phone }, dsr: s.staff_id ? { name: s.staff_id.name, staff_id: s.staff_id.staff_id } : null,
+      customer: { name: s.customer?.name, phone: s.customer?.phone },
+      dsr: s.staff_id ? { name: s.staff_id.name, staff_id: s.staff_id.staff_id, phone: s.staff_id.phone || null, email: s.staff_id.email || null } : null,
     })), page: pg.page, limit: pg.limit, total, has_more: pg.skip + rows.length < total });
   } catch (e) {
     if (e instanceof BadRequest) return apiError(res, 400, 'bad_request', e.message);
     return apiError(res, 500, 'server_error', 'Try again later.');
   }
 }
+/** GET /api/v1/product-payments?from&to: money recorded for product sales (not cancelled ones). */
+async function listProductPayments(req, res) {
+  try {
+    const ProductPayment = require('../models/ProductPayment');
+    const q = { voided: { $ne: true } };
+    const r = dateRange(req.query);
+    if (r) q.at = r;
+    const pg = paging(req.query);
+    const [rows, total] = await Promise.all([
+      ProductPayment.find(q).sort({ at: 1 }).skip(pg.skip).limit(pg.limit).populate({ path: 'sale_id', select: 'sale_no' }).populate({ path: 'by', select: 'name role' }).lean(),
+      ProductPayment.countDocuments(q),
+    ]);
+    return res.json({ success: true, data: rows.map((p) => ({
+      id: p._id, sale_id: p.sale_id?._id || p.sale_id, sale_no: p.sale_id?.sale_no || null, date: p.at,
+      amount: p.amount, method: p.method, kind: p.kind, recorded_by: p.by?.name || null,
+    })), page: pg.page, limit: pg.limit, total, has_more: pg.skip + rows.length < total });
+  } catch (e) {
+    if (e instanceof BadRequest) return apiError(res, 400, 'bad_request', e.message);
+    return apiError(res, 500, 'server_error', 'Try again later.');
+  }
+}
+
 /** POST /api/v1/dispatches: the shop system sends Field Dispatch records. */
 async function pushDispatches(req, res) {
   try {
@@ -421,4 +444,4 @@ async function pushDispatches(req, res) {
   } catch (e) { return apiError(res, 500, 'server_error', 'Try again later.'); }
 }
 
-module.exports = { listSales, salesSummary, listPayments, listStock, recordPayment, whoAmI, listProducts, listProductSales, pushDispatches };
+module.exports = { listSales, salesSummary, listPayments, listStock, recordPayment, whoAmI, listProducts, listProductSales, listProductPayments, pushDispatches };

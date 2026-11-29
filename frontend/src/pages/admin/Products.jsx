@@ -263,15 +263,24 @@ export default function Products() {
             {!sync?.configured ? (
               <div className="mt-2 text-sm text-gray-700 space-y-2">
                 <p>Not connected yet. When you dispatch products to a DSR in your shop system, this app fetches them every 10 minutes and adds them to that DSR's stock.</p>
-                <p className="text-xs bg-amber-50 text-amber-900 rounded-xl p-3">To connect: add <b>SHOP_API_URL</b> (the address of your shop system's Field Dispatch list) and <b>SHOP_API_KEY</b> (its key) in Render → Environment, then redeploy. DSRs are matched by phone number, email, staff ID or name, so use the same details in both systems.</p>
+                <div className="text-xs bg-amber-50 text-amber-900 rounded-xl p-3 space-y-1">
+                  <p className="font-bold">Connect ITTEK Solution (both are on Render):</p>
+                  <p>1. Make up a long secret (e.g. 40 random letters and numbers).</p>
+                  <p>2. ITTEK on Render → Environment: <b>FIELD_LINK_API_KEY</b> = that secret.</p>
+                  <p>3. This app on Render → Environment: <b>SHOP_API_URL</b> = https://ittek-solution-mpjc.onrender.com/api/field-link/dispatches and <b>SHOP_API_KEY</b> = the same secret.</p>
+                  <p>4. Here: Settings → API keys → make a key with <b>Read products and product sales</b>; in ITTEK set <b>FIELD_LINK_APP_KEY</b> = that key. ITTEK then puts DSR sales on their sheets.</p>
+                  <p>5. Redeploy both. DSRs are matched by the phone number (or exact name) on the ITTEK sheet, so use the DSR's phone number there.</p>
+                </div>
               </div>
             ) : (
               <div className="mt-2 text-sm text-gray-700">
-                <p>Connected. Checks every 10 minutes.</p>
+                <p>Connected. Checks every 10 minutes. With ITTEK, each DSR's stock here always equals what is still out on their field sheets (minus what they sold here that ITTEK has not taken in yet), so give and return stock in ITTEK, not here.</p>
                 {last && (
                   <div className={`mt-2 rounded-xl p-3 text-xs ${last.ok ? 'bg-green-50 text-green-900' : 'bg-red-50 text-red-800'}`}>
                     <p className="font-bold">{last.ok ? 'Last sync worked' : 'Last sync failed'} · {ago(last.last_at)}</p>
-                    {last.ok ? <p>{last.lines_added || 0} new line(s), {last.already_had || 0} already had, {last.new_products || 0} new product(s).</p> : <p>{last.error}</p>}
+                    {last.ok ? (last.mode === 'ittek'
+                      ? <p>Matched to ITTEK sheets: {last.corrected || 0} stock count(s) changed, {last.already_had || 0} already right, {last.new_products || 0} new product(s).</p>
+                      : <p>{last.lines_added || 0} new line(s), {last.already_had || 0} already had, {last.new_products || 0} new product(s).</p>) : <p>{last.error}</p>}
                     {last.unmatched?.length > 0 && (
                       <p className="mt-1 text-amber-800">Not matched to a DSR (add the same phone / name in both systems): {last.unmatched.slice(0, 8).map((u) => `${u.dsr} (${u.dispatch})`).join(', ')}</p>
                     )}

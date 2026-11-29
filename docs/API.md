@@ -290,6 +290,10 @@ Dispatches whose status contains cancel / void / draft are skipped. Answer:
 ### 8.2 `GET /products` *(products:read)*
 Active products with price, installment terms and how many each DSR holds.
 
+### 8.4 `GET /product-payments` *(products:read)*
+Money recorded for product sales (`from`, `to`, `page`, `limit`): id, sale id
+and number, date, amount, method (`cash` / `momo`), deposit or installment.
+
 ### 8.3 `GET /product-sales` *(products:read)*
 Products sold by DSRs (`from`, `to`, `page`, `limit`): sale number, product
 (`product_external_id`, `sku`), quantity, full or installment, total, paid,
