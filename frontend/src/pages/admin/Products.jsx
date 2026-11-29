@@ -83,6 +83,8 @@ export default function Products() {
   const [saleFilter, setSaleFilter] = useState('owing')
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState('')
+  const [cash, setCash] = useState(null)
+  useEffect(() => { api.get('/admin/product-cash').then((r) => setCash(r.data?.data || null)).catch(() => {}) }, [sales])
 
   const loadProducts = useCallback(() => api.get('/admin/products').then((r) => setProducts(r.data?.data || [])).catch(() => setProducts([])), [])
   const loadStock = useCallback(() => api.get('/admin/product-stock').then((r) => setStock(r.data?.data || [])).catch(() => setStock([])), [])
@@ -212,6 +214,16 @@ export default function Products() {
 
         {tab === 'sales' && (
           <>
+            <div className="bg-gray-900 text-white rounded-2xl p-4 mb-3">
+              <p className="text-sm font-bold">Money recorded this month (products)</p>
+              <p className="text-xs text-white/60 mb-2">Cash and MoMo DSRs recorded: check it was handed in.</p>
+              {!cash?.people?.length ? <p className="text-sm text-white/70">Nothing recorded yet this month.</p> : cash.people.map((p) => (
+                <div key={p.name + p.staff_id} className="flex justify-between items-baseline py-1.5 border-t border-white/10 first:border-0 text-sm">
+                  <span>{p.name}{p.role === 'staff' ? '' : ' (office)'}</span>
+                  <span className="text-right"><b>{ghs(p.total)}</b><span className="block text-[11px] text-white/60">cash {ghs(p.cash)} · MoMo {ghs(p.momo)}</span></span>
+                </div>
+              ))}
+            </div>
             <div className="flex gap-2 mb-3 flex-wrap">
               {[['owing', 'Still owing'], ['defaulted', 'Late'], ['', 'All'], ['completed', 'Fully paid']].map(([k, l]) => (
                 <button key={l} onClick={() => setSaleFilter(k || 'all')} className={`px-3 py-2 rounded-xl text-sm font-semibold ${saleFilter === (k || 'all') ? 'bg-gray-900 text-white' : 'bg-white border border-gray-200 text-gray-700'}`}>{l}</button>
@@ -237,8 +249,6 @@ export default function Products() {
                 {['awaiting_payment', 'active', 'defaulted'].includes(s.status) && (
                   <div className="flex flex-wrap gap-2 mt-2">
                     <button onClick={() => recordPay(s)} className="px-3 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold">Record cash / MoMo</button>
-                    <button onClick={() => { navigator.clipboard?.writeText(s.pay_url).then(() => toast.success('Payment link copied.')).catch(() => window.prompt('Payment link:', s.pay_url)) }}
-                      className="px-3 py-2 rounded-xl border border-gray-200 text-xs font-semibold">Copy pay link</button>
                     {s.paid_total === 0 && <button onClick={() => cancelSale(s)} className="px-3 py-2 rounded-xl border border-red-200 text-red-600 text-xs font-semibold">Cancel sale</button>}
                   </div>
                 )}

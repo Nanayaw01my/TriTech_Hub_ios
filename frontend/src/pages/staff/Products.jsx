@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import api from '../../api/axios'
 import toast from 'react-hot-toast'
 import Skeleton from '../../components/Skeleton'
@@ -19,13 +18,14 @@ const waLink = (phone, text) => {
 }
 
 function SellModal({ item, onClose, onDone }) {
-  const navigate = useNavigate()
   const inst = item.installment
   const [qty, setQty] = useState(1)
   const [mode, setMode] = useState('full')
   const [freq, setFreq] = useState(inst?.weekly_payments ? 'weekly' : 'daily')
   const [c, setC] = useState({ name: '', phone: '', ghana_card: '', location: '', guarantor_name: '', guarantor_phone: '' })
   const [deposit, setDeposit] = useState('')
+  const [paidNow, setPaidNow] = useState('')
+  const [method, setMethod] = useState('cash')
   const [busy, setBusy] = useState(false)
   const [sale, setSale] = useState(null)
   const set = (k) => (e) => setC((x) => ({ ...x, [k]: e.target.value }))
@@ -35,16 +35,17 @@ function SellModal({ item, onClose, onDone }) {
   const minDep = mode === 'installment' ? (inst?.deposit || 0) * n : 0
   const dep = deposit === '' ? minDep : Number(deposit)
   const per = mode === 'installment' && payments ? (total - dep) / payments : 0
+  const expectNow = mode === 'full' ? total : dep
+  const received = paidNow === '' ? expectNow : Number(paidNow)
 
   const save = async () => {
     setBusy(true)
     try {
-      const r = await api.post('/staff/product-sales', { product_id: item.product_id, qty: n, mode, frequency: freq, customer: c, deposit: mode === 'installment' ? dep : undefined })
+      if (!(received >= 0) || received > total) { toast.error('Check the money received.'); setBusy(false); return }
+      const r = await api.post('/staff/product-sales', { product_id: item.product_id, qty: n, mode, frequency: freq, customer: c, deposit: mode === 'installment' ? dep : undefined, paid_now: received, method })
       setSale(r.data?.data); onDone()
     } catch (err) { toast.error(err?.response?.data?.message || 'Could not save the sale.', { duration: 7000 }) } finally { setBusy(false) }
   }
-  const payPath = sale ? new URL(sale.pay_url).pathname : ''
-  const message = sale ? `Hi ${sale.customer.name.split(' ')[0]}, here is your Dan & Dor Solar payment link for ${sale.product_name}. Pay by Mobile Money or card: ${sale.pay_url}` : ''
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => !busy && onClose()}>
@@ -85,6 +86,17 @@ function SellModal({ item, onClose, onDone }) {
                 <p className="text-xs text-gray-600 mt-1">Deposit {ghs(dep)} now, then {payments} {freq} payments of {ghs(per)}. Reminders go by SMS. No lock: follow up if they are late.</p>
               ) : <p className="text-xs text-gray-600 mt-1">The customer pays {ghs(total)} now.</p>}
             </div>
+            <div className="mt-3 rounded-2xl border-[1.5px] border-orange-200 p-3">
+              <p className="text-xs font-bold text-gray-800">Money you received now</p>
+              <input className={`${input} mt-1`} type="number" inputMode="decimal" value={paidNow} placeholder={String(expectNow)} onChange={(e) => setPaidNow(e.target.value)} />
+              <div className="grid grid-cols-2 gap-2 mt-2">
+                {[['cash', 'Cash'], ['momo', 'MoMo to company']].map(([k, l]) => (
+                  <button key={k} type="button" onClick={() => setMethod(k)} className={`py-2 rounded-xl text-sm font-bold border-2 ${method === k ? 'border-orange-500 bg-orange-50' : 'border-gray-200'}`}>{l}</button>
+                ))}
+              </div>
+              {received < expectNow && <p className="text-xs text-amber-800 mt-2">Less than {mode === 'full' ? 'the price' : 'the deposit'}: the rest stays owed{mode === 'installment' ? ' and the plan starts when the deposit is complete' : ''}.</p>}
+              <p className="text-[11px] text-gray-500 mt-2">Hand cash to the office. The customer gets an SMS receipt.</p>
+            </div>
             <div className="grid grid-cols-2 gap-2 mt-4">
               <button onClick={onClose} disabled={busy} className="py-3 rounded-xl border border-gray-300 text-gray-700 font-semibold text-sm">Cancel</button>
               <button onClick={save} disabled={busy} className="py-3 rounded-xl bg-orange-600 text-white font-bold text-sm disabled:opacity-60">{busy ? 'Saving…' : 'Save sale'}</button>
@@ -94,16 +106,47 @@ function SellModal({ item, onClose, onDone }) {
           <>
             <h3 className="text-lg font-black text-gray-900">Sale saved ✓</h3>
             <p className="text-sm text-gray-600 mt-1">{sale.sale_no} · {sale.qty} × {sale.product_name} for {sale.customer.name}.</p>
-            <div className="mt-3 rounded-2xl bg-orange-50 p-4 text-center">
-              <p className="text-xs text-orange-900 font-semibold">{sale.mode === 'installment' ? 'Deposit to pay now' : 'To pay now'}</p>
-              <p className="text-3xl font-black text-orange-700">{ghs(sale.amount_due)}</p>
+            <div className="mt-3 grid grid-cols-2 gap-2 text-center">
+              <div className="rounded-2xl bg-green-50 p-3"><p className="text-xs text-green-900 font-semibold">Received</p><p className="text-2xl font-black text-green-700">{ghs(sale.paid_total)}</p></div>
+              <div className="rounded-2xl bg-orange-50 p-3"><p className="text-xs text-orange-900 font-semibold">Still owed</p><p className="text-2xl font-black text-orange-700">{ghs(sale.balance)}</p></div>
             </div>
-            <button onClick={() => navigate(payPath, { state: { back: '/staff/products', backLabel: 'Back to products' } })} className="mt-3 w-full py-3.5 rounded-xl bg-orange-600 text-white font-bold">Collect now (MoMo / card)</button>
-            <a href={waLink(sale.customer.phone, message)} target="_blank" rel="noopener noreferrer" className="mt-2 block w-full py-3 rounded-xl bg-green-600 text-white font-bold text-center">Send pay link on WhatsApp</a>
-            <p className="text-xs text-gray-500 mt-3">Customer paid you cash? Hand it to the office: they record it and the customer gets an SMS receipt.</p>
+            {sale.next_due_date && <p className="text-sm text-gray-700 mt-2">Next payment: {ghs(sale.amount_due)} on {fmt(sale.next_due_date)}. The customer gets SMS reminders telling them to pay you.</p>}
+            {sale.status === 'awaiting_payment' && <p className="text-sm text-amber-800 mt-2">Still to collect: {ghs(sale.amount_due)}. Record it in My sales when they pay.</p>}
             <button onClick={onClose} className="mt-3 w-full py-3 rounded-xl border border-gray-300 text-gray-700 font-semibold text-sm">Done</button>
           </>
         )}
+      </div>
+    </div>
+  )
+}
+
+function RecordPayModal({ sale, onClose, onDone }) {
+  const [amount, setAmount] = useState(String(sale.amount_due || ''))
+  const [method, setMethod] = useState('cash')
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    setBusy(true)
+    try {
+      const r = await api.post(`/staff/product-sales/${sale._id}/payment`, { amount, method })
+      toast.success(r.data?.message || 'Recorded.'); onDone(); onClose()
+    } catch (err) { toast.error(err?.response?.data?.message || 'Could not record.') } finally { setBusy(false) }
+  }
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => !busy && onClose()}>
+      <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <h3 className="text-lg font-black text-gray-900">Money received</h3>
+        <p className="text-sm text-gray-500">{sale.customer.name} · {sale.product_name} · still owed {ghs(sale.balance)}</p>
+        <label className="block text-xs font-bold text-gray-700 mt-3">Amount GH₵<input className={input} type="number" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+        <div className="grid grid-cols-2 gap-2 mt-2">
+          {[['cash', 'Cash'], ['momo', 'MoMo to company']].map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setMethod(k)} className={`py-2.5 rounded-xl text-sm font-bold border-2 ${method === k ? 'border-orange-500 bg-orange-50' : 'border-gray-200'}`}>{l}</button>
+          ))}
+        </div>
+        <p className="text-[11px] text-gray-500 mt-2">Only record money you actually received. Hand cash to the office.</p>
+        <div className="grid grid-cols-2 gap-2 mt-4">
+          <button onClick={onClose} disabled={busy} className="py-3 rounded-xl border border-gray-300 text-gray-700 font-semibold text-sm">Cancel</button>
+          <button onClick={save} disabled={busy} className="py-3 rounded-xl bg-orange-600 text-white font-bold text-sm disabled:opacity-60">{busy ? 'Saving…' : 'Record'}</button>
+        </div>
       </div>
     </div>
   )
@@ -120,6 +163,7 @@ export default function StaffProducts() {
   }, [])
   useEffect(() => { load() }, [load])
   const owing = (sales || []).filter((s) => ['awaiting_payment', 'active', 'defaulted'].includes(s.status))
+  const [paying, setPaying] = useState(null)
 
   return (
     <div className="pb-24 lg:pb-6 min-h-screen bg-gradient-to-br from-gray-50 via-white to-orange-50">
@@ -164,9 +208,10 @@ export default function StaffProducts() {
             {['awaiting_payment', 'active', 'defaulted'].includes(s.status) && (
               <>
                 {s.next_due_date && <p className="text-xs text-gray-500">Next: {ghs(s.amount_due)} on {fmt(s.next_due_date)}</p>}
+                <button onClick={() => setPaying(s)} className="mt-2 w-full py-2.5 rounded-xl bg-orange-600 text-white text-sm font-bold">Record money received</button>
                 <div className="grid grid-cols-2 gap-2 mt-2">
-                  <a href={waLink(s.customer.phone, `Hi ${s.customer.name.split(' ')[0]}, here is your Dan & Dor Solar payment link for ${s.product_name}: ${s.pay_url}`)} target="_blank" rel="noopener noreferrer"
-                    className="py-2 rounded-xl bg-green-600 text-white text-xs font-bold text-center">WhatsApp pay link</a>
+                  <a href={waLink(s.customer.phone, `Hi ${s.customer.name.split(' ')[0]}, this is a reminder from Dan & Dor Solar: your payment of ${ghs(s.amount_due)} for ${s.product_name} is due${s.next_due_date ? ` on ${fmt(s.next_due_date)}` : ''}. Thank you.`)} target="_blank" rel="noopener noreferrer"
+                    className="py-2 rounded-xl bg-green-600 text-white text-xs font-bold text-center">WhatsApp reminder</a>
                   <a href={`tel:${s.customer.phone}`} className="py-2 rounded-xl border border-gray-200 text-xs font-bold text-center">📞 Call</a>
                 </div>
               </>
@@ -175,6 +220,7 @@ export default function StaffProducts() {
         )))}
       </div>
       {selling && <SellModal item={selling} onClose={() => setSelling(null)} onDone={load} />}
+      {paying && <RecordPayModal sale={paying} onClose={() => setPaying(null)} onDone={load} />}
     </div>
   )
 }

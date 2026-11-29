@@ -185,6 +185,11 @@ export default function StaffPhones() {
                           </p>
                         </div>
                       </div>
+                      {st?.sales_app !== undefined && st?.sales_app !== null && (
+                        <p className={`text-[11px] mt-1 ${st.sales_app && !st.sales_app.startsWith('error') ? 'text-green-700' : 'text-amber-700'}`}>
+                          Sales app: {st.sales_app ? (st.sales_app.startsWith('error') ? `not installed yet (${st.sales_app.slice(7)})` : `installed (v${st.sales_app})`) : 'installing…'}
+                        </p>
+                      )}
                       {!st && p.enrolled && (
                         <p className="text-[11px] text-gray-400 mt-1">Battery and SIM show once the phone has the new app (1.141+). It updates itself.</p>
                       )}
