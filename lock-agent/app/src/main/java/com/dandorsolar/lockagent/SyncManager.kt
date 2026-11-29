@@ -101,6 +101,8 @@ object SyncManager {
                 runCatching { Updater.offer(c, j) }
                 // Payment reminder notifications (due tomorrow / today / overdue).
                 runCatching { Reminders.check(c) }
+                // Staff phones: install / update the Dan & Dor sales app.
+                if (desired != "released" && desired != "wipe") runCatching { SalesApp.offer(c, j) }
             }
         }
         // Offline: keep holding a not-yet-activated phone on the waiting page.

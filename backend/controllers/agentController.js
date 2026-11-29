@@ -99,6 +99,8 @@ async function lockInfoFor(device) {
       ...(agent.agentUpdateInfo() || {}),
       phone_kind: 'staff',
       brand_logo_url: logo,
+      // The Dan & Dor sales app, installed and kept up to date on staff phones.
+      companion_app: agent.companionAppInfo(),
       pay_url: '',
       amount_due: 0,
       frp_accounts: frpAccounts,

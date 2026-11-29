@@ -92,7 +92,7 @@ object Updater {
     }
 
     /** Download [url] to [dest]; returns the file's SHA-256 (hex). */
-    private fun download(url: String, dest: File): String {
+    fun download(url: String, dest: File): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20000
             readTimeout = 60000

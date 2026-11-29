@@ -101,6 +101,19 @@ object Prefs {
     fun remindersSent(c: Context): String = p(c).getString("reminders_sent", "") ?: ""
     fun setRemindersSent(c: Context, v: String) = p(c).edit().putString("reminders_sent", v.takeLast(400)).apply()
 
+    /** Staff phones: the sales app to install (package, version, download, SHA-256). */
+    fun companionPkg(c: Context): String = p(c).getString("cmp_pkg", "") ?: ""
+    fun companionCode(c: Context): Long = p(c).getLong("cmp_code", 0L)
+    fun companionUrl(c: Context): String = p(c).getString("cmp_url", "") ?: ""
+    fun companionSha(c: Context): String = p(c).getString("cmp_sha", "") ?: ""
+    fun setCompanion(c: Context, pkg: String, code: Long, url: String, sha: String) =
+        p(c).edit().putString("cmp_pkg", pkg).putLong("cmp_code", code).putString("cmp_url", url).putString("cmp_sha", sha).apply()
+    fun companionTriedCode(c: Context): Long = p(c).getLong("cmp_tried_code", 0L)
+    fun companionTriedAt(c: Context): Long = p(c).getLong("cmp_tried_at", 0L)
+    fun setCompanionTried(c: Context, code: Long, at: Long) = p(c).edit().putLong("cmp_tried_code", code).putLong("cmp_tried_at", at).apply()
+    fun companionError(c: Context): String = p(c).getString("cmp_err", "") ?: ""
+    fun setCompanionError(c: Context, v: String) = p(c).edit().putString("cmp_err", v).apply()
+
     /** "stock" (a phone for sale) or "staff" (company phone used by staff). */
     fun phoneKind(c: Context): String = p(c).getString("phone_kind", "stock") ?: "stock"
     fun setPhoneKind(c: Context, v: String) = p(c).edit().putString("phone_kind", v).apply()

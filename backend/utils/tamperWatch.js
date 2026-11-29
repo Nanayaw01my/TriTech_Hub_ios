@@ -159,6 +159,7 @@ async function noteStatus(device, status) {
     battery: Number.isFinite(battery) && battery >= 0 && battery <= 100 ? Math.round(battery) : null,
     charging: typeof status.charging === 'boolean' ? status.charging : null,
     network: status.network ? String(status.network).slice(0, 20) : null,
+    sales_app: status.sales_app !== undefined ? String(status.sales_app || '').slice(0, 40) : null,
     sims,
     at: new Date(),
   };

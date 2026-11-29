@@ -82,7 +82,7 @@ function terms(product, mode, frequency) {
   return { unit: Number(i.total_price) || Number(product.price) || 0, deposit: Number(i.deposit) || 0, payments };
 }
 
-async function createSale({ staff, productId, qty, mode, frequency, customer = {}, deposit, note }) {
+async function createSale({ staff, productId, qty, mode, frequency, customer = {}, deposit, note, paidNow, method }) {
   const product = await Product.findById(productId);
   if (!product || !product.active) throw new ProductError('Product not found.', 404);
   const n = Math.round(Number(qty) || 1);
@@ -145,6 +145,13 @@ async function createSale({ staff, productId, qty, mode, frequency, customer = {
   } catch (e) {
     if (staffId) await dispatchStock({ productId: product._id, staffId, qty: n, source: 'system', note: 'Sale could not be saved: stock put back' }).catch(() => {});
     throw e;
+  }
+  // Money the DSR collected at the sale (cash / MoMo, recorded by hand).
+  const now = paidNow === undefined || paidNow === null || paidNow === '' ? 0 : r2(paidNow);
+  if (now > 0) {
+    const m = ['cash', 'momo'].includes(method) ? method : 'cash';
+    const r = await applyPayment(sale._id, { amount: now, method: m, by: staff?._id || null, note: staffId ? 'Collected by DSR at the sale' : 'Collected at the sale' });
+    return r.sale;
   }
   return sale;
 }
@@ -255,11 +262,13 @@ async function productReminders() {
   const { sendSMS } = require('./sms');
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
-  const sales = await ProductSale.find({ status: { $in: ['active', 'defaulted'] }, next_due_date: { $ne: null } });
+  const sales = await ProductSale.find({ status: { $in: ['active', 'defaulted'] }, next_due_date: { $ne: null } }).populate({ path: 'staff_id', select: 'name phone' });
   let sent = 0;
   for (const s of sales) {
     const due = new Date(s.next_due_date);
-    const link = `${String(process.env.PUBLIC_BACKEND_URL || 'https://dandorsolar.site').replace(/^https?:\/\//, '').replace(/\/+$/, '')}/ps/${s.pay_token}`;
+    // Paid to the DSR (cash / MoMo): tell the customer who to pay.
+    const dsr = s.staff_id && s.staff_id.name ? `${String(s.staff_id.name).split(' ')[0]}${s.staff_id.phone ? ` ${s.staff_id.phone}` : ''}` : null;
+    const payTo = dsr ? `Pay your agent ${dsr}.` : 'Pay at the Dan & Dor office.';
     const first = String(s.customer.name).split(' ')[0];
     let key = null; let msg = null;
     if (due < now) {
@@ -267,11 +276,11 @@ async function productReminders() {
       const daysLate = Math.floor((now - due) / DAY);
       if (daysLate % 3 === 0 && s.last_reminder !== `late:${today}`) {
         key = `late:${today}`;
-        msg = `Dan & Dor Solar: ${first}, your payment of ${money(amountDue(s))} for ${s.product_name} is ${daysLate || 1} day(s) late. Pay here: ${link}`;
+        msg = `Dan & Dor Solar: ${first}, your payment of ${money(amountDue(s))} for ${s.product_name} is ${daysLate || 1} day(s) late. ${payTo}`;
       }
     } else if (due - now < 30 * 60 * 60 * 1000 && s.last_reminder !== `pre:${due.toISOString().slice(0, 10)}`) {
       key = `pre:${due.toISOString().slice(0, 10)}`;
-      msg = `Dan & Dor Solar: ${first}, your payment of ${money(amountDue(s))} for ${s.product_name} is due ${fmtDate(due)}. Pay here: ${link}`;
+      msg = `Dan & Dor Solar: ${first}, your payment of ${money(amountDue(s))} for ${s.product_name} is due ${fmtDate(due)}. ${payTo}`;
     }
     if (msg) {
       try { await sendSMS(s.customer.phone, msg); s.last_reminder = key; sent += 1; } catch (e) { logger.warn('[products] reminder failed: %s', e.message); }

@@ -21,6 +21,10 @@ object DeviceStatus {
     @SuppressLint("MissingPermission", "HardwareIds")
     fun collect(c: Context): JSONObject {
         val o = JSONObject()
+        if (Prefs.isStaffPhone(c)) runCatching {
+            val v = SalesApp.installedVersion(c)
+            o.put("sales_app", if (v.isEmpty() && Prefs.companionError(c).isNotEmpty()) "error: ${Prefs.companionError(c).take(30)}" else v)
+        }
         runCatching {
             val bm = c.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
             o.put("battery", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))

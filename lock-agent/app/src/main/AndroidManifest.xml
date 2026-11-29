@@ -104,6 +104,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Result of installing the Dan & Dor sales app on staff phones. -->
+        <receiver
+            android:name=".CompanionStatusReceiver"
+            android:exported="false" />
+
         <!-- Device Owner admin receiver. -->
         <receiver
             android:name=".LockDeviceAdminReceiver"

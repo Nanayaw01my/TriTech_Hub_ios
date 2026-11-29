@@ -163,6 +163,7 @@ const productCtl = require('../controllers/productController');
 router.get('/products', productCtl.myStock);
 router.post('/product-sales', productCtl.sell);
 router.get('/product-sales', productCtl.mySales);
+router.post('/product-sales/:id/payment', productCtl.myRecordPayment);
 
 // My monthly statement (PDF) and my customers' statements.
 router.get('/statement', async (req, res) => {

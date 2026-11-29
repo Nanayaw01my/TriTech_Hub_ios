@@ -167,11 +167,50 @@ const myStock = async (req, res) => {
 const sell = async (req, res) => {
   try {
     const b = req.body || {};
-    const sale = await P.createSale({ staff: req.user, productId: b.product_id, qty: b.qty, mode: b.mode, frequency: b.frequency, customer: b.customer, deposit: b.deposit, note: b.note });
+    const sale = await P.createSale({ staff: req.user, productId: b.product_id, qty: b.qty, mode: b.mode, frequency: b.frequency, customer: b.customer, deposit: b.deposit, note: b.note, paidNow: b.paid_now, method: b.method });
     audit(req, { event: 'product_sold', sale_no: sale.sale_no, product: sale.product_name, qty: sale.qty, mode: sale.mode, total: sale.total });
     return res.status(201).json({ success: true, message: `Sale ${sale.sale_no} saved.`, data: saleView(sale) });
   } catch (e) { return fail(res, e, 'sell'); }
 };
+/** DSR records money a customer paid them (cash / MoMo) for one of their sales. */
+const myRecordPayment = async (req, res) => {
+  try {
+    if (!isId(req.params.id)) throw new P.ProductError('Sale not found.', 404);
+    const sale = await ProductSale.findOne({ _id: req.params.id, staff_id: req.user._id }).select('_id').lean();
+    if (!sale) throw new P.ProductError('Sale not found.', 404);
+    const method = ['cash', 'momo'].includes(req.body?.method) ? req.body.method : 'cash';
+    const r = await P.applyPayment(req.params.id, { amount: req.body?.amount, method, by: req.user._id, note: 'Collected by DSR' });
+    audit(req, { event: 'product_payment_by_dsr', sale_id: req.params.id, amount: Number(req.body?.amount), method });
+    return res.json({ success: true, message: r.duplicate ? 'Already recorded.' : 'Payment recorded. The customer gets an SMS receipt.', data: saleView(r.sale) });
+  } catch (e) { return fail(res, e, 'myRecordPayment'); }
+};
+
+/** Money recorded for product sales, per person who recorded it (DSR cash to hand in). */
+const cashCollected = async (req, res) => {
+  try {
+    const now = new Date();
+    const from = req.query.from ? new Date(`${String(req.query.from).slice(0, 10)}T00:00:00Z`) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const to = req.query.to ? new Date(new Date(`${String(req.query.to).slice(0, 10)}T00:00:00Z`).getTime() + 86400000) : new Date(now.getTime() + 60000);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) throw new P.ProductError('Dates like 2026-11-01.');
+    const rows = await ProductPayment.aggregate([
+      { $match: { at: { $gte: from, $lt: to }, voided: { $ne: true } } },
+      { $group: { _id: { by: '$by', method: '$method' }, amount: { $sum: '$amount' }, n: { $sum: 1 } } },
+    ]);
+    const users = await User.find({ _id: { $in: [...new Set(rows.map((r) => String(r._id.by)).filter((x) => x !== 'null'))] } }).select('name role staff_id').lean();
+    const name = new Map(users.map((u) => [String(u._id), u]));
+    const by = new Map();
+    for (const r of rows) {
+      const k = String(r._id.by);
+      const u = name.get(k);
+      if (!by.has(k)) by.set(k, { name: u ? u.name : 'Unknown', role: u?.role || null, staff_id: u?.staff_id || null, cash: 0, momo: 0, other: 0, total: 0, payments: 0 });
+      const g = by.get(k);
+      const m = r._id.method === 'cash' ? 'cash' : r._id.method === 'momo' ? 'momo' : 'other';
+      g[m] += r.amount; g.total += r.amount; g.payments += r.n;
+    }
+    return res.json({ success: true, data: { from, to, people: [...by.values()].sort((a, b) => b.total - a.total) } });
+  } catch (e) { return fail(res, e, 'cashCollected'); }
+};
+
 const mySales = async (req, res) => {
   try {
     const sales = await ProductSale.find({ staff_id: req.user._id }).sort({ createdAt: -1 }).limit(200);
@@ -236,5 +275,5 @@ module.exports = {
   listProducts, createProduct, updateProduct, listStock,
   dispatch: stockAction('dispatch'), returnStock: stockAction('return'), setStockCount: stockAction('set'),
   listSales, recordPayment, cancelSale: cancelSaleHandler,
-  myStock, sell, mySales, payInfo, payInit, payVerify, saleView,
+  myStock, sell, mySales, myRecordPayment, cashCollected, payInfo, payInit, payVerify, saleView,
 };

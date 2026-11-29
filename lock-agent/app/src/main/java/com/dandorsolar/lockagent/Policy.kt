@@ -150,6 +150,7 @@ object Policy {
         }
         runCatching { dpm.setDeviceOwnerLockScreenInfo(admin, null) }
         runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_SET_WALLPAPER) }
+        runCatching { SalesApp.unprotect(c) }
         runCatching { dpm.setLockTaskPackages(admin, arrayOf()) }
         // Relinquish Device Owner last — after this we lose management powers.
         runCatching { @Suppress("DEPRECATION") dpm.clearDeviceOwnerApp(c.packageName) }

@@ -108,6 +108,8 @@ const DeviceSchema = new mongoose.Schema(
         battery: { type: Number, default: null },
         charging: { type: Boolean, default: null },
         network: { type: String, default: null },
+        // Staff phones: the sales app's installed version ('' = not installed).
+        sales_app: { type: String, default: null },
         sims: [{ _id: false, slot: Number, carrier: String, number: String, iccid_tail: String }],
         at: { type: Date, default: null },
       },

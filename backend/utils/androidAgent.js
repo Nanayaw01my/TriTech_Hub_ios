@@ -320,6 +320,29 @@ function agentUpdateInfo() {
   return _updateCache;
 }
 
+/**
+ * The Dan & Dor sales app (downloads/dandorsolar-app.apk) that staff phones
+ * install automatically: package, download address, version and SHA-256.
+ */
+let _companion = { mtime: 0, info: null };
+function companionAppInfo() {
+  try {
+    const dir = path.join(__dirname, '..', 'downloads');
+    const apk = path.join(dir, 'dandorsolar-app.apk');
+    if (!fs.existsSync(apk)) return null;
+    const mtime = fs.statSync(apk).mtimeMs;
+    if (_companion.mtime === mtime) return _companion.info;
+    const ver = fs.existsSync(path.join(dir, 'dandorsolar-app-version.txt')) ? fs.readFileSync(path.join(dir, 'dandorsolar-app-version.txt'), 'utf8').trim() : '';
+    const code = parseInt(String(ver).split('.').pop(), 10) || 1;
+    const sha = require('crypto').createHash('sha256').update(fs.readFileSync(apk)).digest('hex');
+    _companion = { mtime, info: { package: 'com.dandorsolar.app', version_code: code, version: ver || String(code), url: `${BACKEND_URL.replace(/\/$/, '')}/downloads/dandorsolar-app.apk?v=${code}`, sha256: sha } };
+    return _companion.info;
+  } catch (err) {
+    logger.warn('[agent] sales app info unavailable: %s', err.message);
+    return null;
+  }
+}
+
 /** Ask every enrolled phone to check in now (e.g. after FRP accounts change). */
 async function pushAll(DeviceModel) {
   const devices = await DeviceModel.find({ 'agent.enrolled': true, 'agent.fcm_token': { $ne: null } })
@@ -351,6 +374,7 @@ module.exports = {
   buildProvisioningPayload,
   provisioningReady,
   agentUpdateInfo,
+  companionAppInfo,
   pushAll,
   ONLINE_WINDOW_MS,
   config: { AGENT_PACKAGE, AGENT_RECEIVER, AGENT_APK_URL, BACKEND_URL, BUSINESS_NAME, BUSINESS_PHONE },
