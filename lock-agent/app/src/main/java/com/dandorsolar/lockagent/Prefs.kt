@@ -119,6 +119,8 @@ object Prefs {
     fun setAppsRestricted(c: Context, v: Boolean) = p(c).edit().putBoolean("apps_restricted", v).apply()
     fun hiddenApps(c: Context): Set<String> = p(c).getStringSet("hidden_apps", emptySet())?.toSet() ?: emptySet()
     fun setHiddenApps(c: Context, v: Set<String>) = p(c).edit().putStringSet("hidden_apps", HashSet(v)).apply()
+    fun limitedBrowser(c: Context): String = p(c).getString("limited_browser", "") ?: ""
+    fun setLimitedBrowser(c: Context, v: String) = p(c).edit().putString("limited_browser", v).apply()
 
     /** "stock" (a phone for sale) or "staff" (company phone used by staff). */
     fun phoneKind(c: Context): String = p(c).getString("phone_kind", "stock") ?: "stock"

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.UserManager
 import android.provider.MediaStore
 import android.provider.Telephony
@@ -39,8 +40,19 @@ object AppPolicy {
         c.packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.packageName }
     }.getOrDefault(emptyList())
 
+    /** The package that shows web pages inside apps (on Android 7-9 often Chrome). */
+    fun webViewProvider(): String? = if (Build.VERSION.SDK_INT >= 26)
+        runCatching { android.webkit.WebView.getCurrentWebViewPackage()?.packageName }.getOrNull() else null
+
+    private val WEBVIEW_PACKAGES = listOf("com.google.android.webview", "com.android.webview", "com.google.android.trichromelibrary")
+
     private fun allowed(c: Context, roles: Set<String>, extra: List<String>): Set<String> {
         val out = linkedSetOf(c.packageName)
+        // Never hide the web viewer: the sales app can't show anything without it.
+        out.addAll(WEBVIEW_PACKAGES)
+        // No provider found = it's probably hidden already (Chrome): bring it back.
+        val wv = webViewProvider()
+        if (wv != null) out.add(wv) else out.add("com.android.chrome")
         Prefs.companionPkg(c).takeIf { it.isNotEmpty() }?.let { out.add(it) }
         out.addAll(ALWAYS); out.addAll(extra)
         // Home screen(s) and keyboards: hiding them would break the phone.
@@ -98,6 +110,25 @@ object AppPolicy {
         }
         Prefs.setHiddenApps(c, hidden)
         Prefs.setAppsRestricted(c, true)
+        // The web viewer is Chrome on this phone and browsing isn't allowed:
+        // keep Chrome (the apps need it) but let it open only our own sites.
+        val provider = webViewProvider()
+        if (provider != null && "browser" !in roles && provider !in WEBVIEW_PACKAGES) limitBrowser(c, provider, true)
+        else Prefs.limitedBrowser(c).takeIf { it.isNotEmpty() }?.let { limitBrowser(c, it, false) }
+    }
+
+    /** Chrome managed settings: block every site except ours and Paystack (or lift it). */
+    private fun limitBrowser(c: Context, pkg: String, on: Boolean) {
+        runCatching {
+            val b = Bundle()
+            if (on) {
+                b.putStringArray("URLBlocklist", arrayOf("*"))
+                b.putStringArray("URLAllowlist", arrayOf("dandorsolar.site", "paystack.com", "paystack.co", "checkout.paystack.com"))
+                b.putInt("IncognitoModeAvailability", 1)
+            }
+            Policy.dpm(c).setApplicationRestrictions(Policy.admin(c), pkg, b)
+        }
+        Prefs.setLimitedBrowser(c, if (on) pkg else "")
     }
 
     /** Back to normal: every hidden app returns, installs allowed again. */
@@ -108,6 +139,7 @@ object AppPolicy {
             for (pkg in Prefs.hiddenApps(c)) runCatching { dpm.setApplicationHidden(admin, pkg, false) }
         }
         restrictInstalls(c, false)
+        Prefs.limitedBrowser(c).takeIf { it.isNotEmpty() }?.let { limitBrowser(c, it, false) }
         Prefs.setHiddenApps(c, emptySet())
         Prefs.setAppsRestricted(c, false)
     }
