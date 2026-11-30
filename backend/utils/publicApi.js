@@ -388,6 +388,19 @@ async function listProducts(req, res) {
     })) });
   } catch (e) { return apiError(res, 500, 'server_error', 'Try again later.'); }
 }
+/**
+ * GET /api/v1/staff: the active DSRs and their Staff IDs.
+ * The shop system (ITTEK) lists them when goods are issued, so the sheet
+ * carries the same Staff ID and lands on the right DSR here.
+ */
+async function listStaff(req, res) {
+  try {
+    const staff = await User.find({ role: 'staff', is_active: true }).select('name staff_id phone email branch').sort({ name: 1 }).lean();
+    return res.json({ success: true, data: staff.filter((u) => u.staff_id).map((u) => ({
+      staff_id: u.staff_id, name: u.name, phone: u.phone || null, email: u.email || null, branch: u.branch || null,
+    })) });
+  } catch (e) { return apiError(res, 500, 'server_error', 'Try again later.'); }
+}
 /** GET /api/v1/product-sales?from&to: products sold by DSRs. */
 async function listProductSales(req, res) {
   try {
@@ -444,4 +457,4 @@ async function pushDispatches(req, res) {
   } catch (e) { return apiError(res, 500, 'server_error', 'Try again later.'); }
 }
 
-module.exports = { listSales, salesSummary, listPayments, listStock, recordPayment, whoAmI, listProducts, listProductSales, listProductPayments, pushDispatches };
+module.exports = { listSales, salesSummary, listPayments, listStock, recordPayment, whoAmI, listProducts, listProductSales, listProductPayments, pushDispatches, listStaff };

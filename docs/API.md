@@ -299,6 +299,11 @@ Products sold by DSRs (`from`, `to`, `page`, `limit`): sale number, product
 (`product_external_id`, `sku`), quantity, full or installment, total, paid,
 balance, status, customer and DSR. Use it to reduce stock in your shop system.
 
+### 8.5 `GET /staff` *(products:read)*
+Active DSRs: `staff_id`, `name`, `phone`, `email`, `branch`. The Staff ID is
+the one shared number for a DSR: put it on a dispatch sheet (`agent.staff_id`)
+and the stock lands on that DSR here, whatever their name is spelled as.
+
 ---
 
 ## 9. Quick test list for your developer

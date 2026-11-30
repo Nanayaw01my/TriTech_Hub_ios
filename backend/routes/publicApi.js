@@ -26,6 +26,7 @@ router.get('/payments', requireApiKey('payments:read'), api.listPayments);
 router.post('/payments', requireApiKey('payments:write'), api.recordPayment);
 router.get('/stock', requireApiKey('stock:read'), api.listStock);
 router.get('/products', requireApiKey('products:read'), api.listProducts);
+router.get('/staff', requireApiKey('products:read'), api.listStaff);
 router.get('/product-sales', requireApiKey('products:read'), api.listProductSales);
 router.get('/product-payments', requireApiKey('products:read'), api.listProductPayments);
 router.post('/dispatches', requireApiKey('stock:write'), api.pushDispatches);

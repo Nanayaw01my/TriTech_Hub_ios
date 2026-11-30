@@ -151,7 +151,9 @@ async function mirrorSheets(sheets, { by = null } = {}) {
   for (const d of sheets) {
     (d.app_sale_ids || []).forEach((x) => applied.add(String(x)));
     const a = d.agent || {};
-    const staff = findStaff({ phone: a.phone, email: a.email, name: a.name, code: a.username });
+    // The Staff ID on the sheet comes first: it is the same number in both systems.
+    const staff = (a.staff_id && findStaff({ code: a.staff_id }))
+      || findStaff({ phone: a.phone, email: a.email, name: a.name, code: a.username });
     if (!staff) { if (d.status !== 'closed') stats.unmatched.push({ dispatch: d.dispatch_no || d.id, dsr: a.name || a.phone || 'unknown' }); continue; }
     matchedStaff.add(String(staff._id));
     for (const i of d.items || []) {
