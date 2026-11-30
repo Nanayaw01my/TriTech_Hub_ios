@@ -22,7 +22,7 @@ const Settings = require('../models/Settings');
 const logger = require('./logger');
 const { dispatchStock } = require('./products');
 
-const syncConfigured = () => !!process.env.SHOP_API_URL;
+const syncConfigured = () => !!String(process.env.SHOP_API_URL || '').trim();
 
 /** First present value among these keys (also inside nested objects with dots). */
 function pick(o, keys) {
@@ -192,14 +192,17 @@ async function runShopSync({ by = null } = {}) {
   const sinceParam = process.env.SHOP_API_SINCE_PARAM || 'since';
   const since = last.last_ok_at ? new Date(new Date(last.last_ok_at).getTime() - 24 * 60 * 60 * 1000).toISOString() : null;
   const headers = { Accept: 'application/json' };
-  if (process.env.SHOP_API_KEY) {
-    const h = process.env.SHOP_API_KEY_HEADER;
-    if (h) headers[h] = process.env.SHOP_API_KEY; else headers.Authorization = `Bearer ${process.env.SHOP_API_KEY}`;
+  // Trimmed: a space pasted with the key on Render made every call fail with 401.
+  const key = String(process.env.SHOP_API_KEY || '').trim();
+  if (key) {
+    const h = String(process.env.SHOP_API_KEY_HEADER || '').trim();
+    if (h) headers[h] = key;
+    else { headers.Authorization = `Bearer ${key}`; headers['X-API-Key'] = key; }
   }
   const started = new Date();
   try {
     const records = [];
-    let url = process.env.SHOP_API_URL;
+    let url = String(process.env.SHOP_API_URL || '').trim();
     let params = since ? { [sinceParam]: since } : {};
     for (let page = 0; page < 20 && url; page++) {
       const resp = await axios.get(url, { headers, params, timeout: 30000 });
