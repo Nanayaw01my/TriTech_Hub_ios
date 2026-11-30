@@ -182,6 +182,22 @@ async function mirrorSheets(sheets, { by = null } = {}) {
   return stats;
 }
 
+/**
+ * SHOP_API_URL as set on Render. When it is only the shop's address (or ends at
+ * /api or /api/field-link), the sheet list's path is added: any other page on
+ * ITTEK needs a signed-in user and answers 401.
+ */
+function shopUrl() {
+  const raw = String(process.env.SHOP_API_URL || '').trim();
+  try {
+    const u = new URL(raw);
+    const path = u.pathname.replace(/\/+$/, '');
+    if (path === '' || path === '/api') u.pathname = '/api/field-link/dispatches';
+    else if (path === '/api/field-link') u.pathname = '/api/field-link/dispatches';
+    return u.toString();
+  } catch (_) { return raw; }
+}
+
 /** Fetch from the shop system and import. */
 async function runShopSync({ by = null } = {}) {
   if (!syncConfigured()) {
@@ -202,7 +218,7 @@ async function runShopSync({ by = null } = {}) {
   const started = new Date();
   try {
     const records = [];
-    let url = String(process.env.SHOP_API_URL || '').trim();
+    let url = shopUrl();
     let params = since ? { [sinceParam]: since } : {};
     for (let page = 0; page < 20 && url; page++) {
       const resp = await axios.get(url, { headers, params, timeout: 30000 });
@@ -223,7 +239,13 @@ async function runShopSync({ by = null } = {}) {
     if (stats.lines_added || stats.unmatched.length) logger.info('[shop-sync] %s', msg);
     return { ...stats, message: msg };
   } catch (e) {
-    const err = e.response ? `The shop system answered ${e.response.status}` : e.message;
+    let err = e.message;
+    if (e.response) {
+      const said = e.response.data && typeof e.response.data === 'object' ? String(e.response.data.message || '').slice(0, 120) : '';
+      err = `The shop system answered ${e.response.status}${said ? ` ("${said}")` : ''}`;
+      if (e.response.status === 401 && /not authenticated/i.test(said)) err += '. SHOP_API_URL must end in /api/field-link/dispatches';
+      else if (e.response.status === 401) err += '. SHOP_API_KEY here and FIELD_LINK_API_KEY on ITTEK must be the same';
+    }
     settings.shop_sync = { ...last, last_at: started, ok: false, error: String(err).slice(0, 300) };
     settings.markModified('shop_sync');
     await settings.save().catch(() => {});
