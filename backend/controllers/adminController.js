@@ -1779,6 +1779,16 @@ const updateApiKey = async (req, res) => {
   try {
     const key = await ApiKey.findById(req.params.id);
     if (!key) return res.status(404).json({ success: false, message: 'Key not found.' });
+    // Permissions can change without a new key, so the other system keeps working.
+    if (Array.isArray(req.body?.scopes)) {
+      const scopes = [...new Set(req.body.scopes.filter((s) => ApiKey.SCOPES.includes(s)))];
+      if (!scopes.length) return res.status(400).json({ success: false, message: 'Tick at least one permission.' });
+      const before = key.scopes;
+      key.scopes = scopes;
+      await key.save();
+      await AuditLog.create({ user_id: req.user._id, action: 'api_key_updated', details: { key: key.name, scopes_before: before, scopes }, ip_address: req.ip }).catch(() => {});
+      return res.status(200).json({ success: true, message: `${key.name}: permissions saved.` });
+    }
     key.active = !!req.body?.active;
     await key.save();
     await AuditLog.create({ user_id: req.user._id, action: 'api_key_updated', details: { key: key.name, active: key.active }, ip_address: req.ip }).catch(() => {});

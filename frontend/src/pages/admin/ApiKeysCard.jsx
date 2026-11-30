@@ -19,6 +19,7 @@ export default function ApiKeysCard() {
   const [scopes, setScopes] = useState(['sales:read', 'payments:read', 'stock:read'])
   const [newKey, setNewKey] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState(null) // { id, scopes }
   const load = () => api.get('/admin/api-keys').then((r) => setKeys(r.data?.data?.keys || [])).catch(() => {})
   useEffect(() => { load() }, [])
 
@@ -46,6 +47,17 @@ export default function ApiKeysCard() {
       toast.error(err?.response?.data?.message || 'Could not update the key.')
     }
   }
+  const saveScopes = async () => {
+    try {
+      const r = await api.put(`/admin/api-keys/${editing.id}`, { scopes: editing.scopes })
+      toast.success(r.data?.message || 'Saved.')
+      setEditing(null)
+      load()
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Could not save.')
+    }
+  }
+  const toggleEditScope = (s) => setEditing((e) => ({ ...e, scopes: e.scopes.includes(s) ? e.scopes.filter((x) => x !== s) : [...e.scopes, s] }))
   const copy = async () => {
     try { await navigator.clipboard.writeText(newKey); toast.success('Copied.') } catch { toast('Select the key and copy it.') }
   }
@@ -83,9 +95,28 @@ export default function ApiKeysCard() {
                     {' '}{k.last_used_at ? `last used ${new Date(k.last_used_at).toLocaleString()}` : 'never used'}
                   </p>
                 </div>
-                <button type="button" onClick={() => setActive(k, !k.active)}
-                  className={`text-sm font-semibold ${k.active ? 'text-red-600' : 'text-green-700'}`}>{k.active ? 'Switch off' : 'Switch on'}</button>
+                <div className="flex flex-col items-end gap-1">
+                  <button type="button" onClick={() => setEditing(editing?.id === k._id ? null : { id: k._id, scopes: [...(k.scopes || [])] })}
+                    className="text-sm font-semibold text-orange-700">Permissions</button>
+                  <button type="button" onClick={() => setActive(k, !k.active)}
+                    className={`text-sm font-semibold ${k.active ? 'text-red-600' : 'text-green-700'}`}>{k.active ? 'Switch off' : 'Switch on'}</button>
+                </div>
               </div>
+              {editing?.id === k._id && (
+                <div className="mt-3 pt-3 border-t border-gray-100 space-y-2">
+                  {Object.entries(SCOPE_LABEL).map(([s, label]) => (
+                    <label key={s} className="flex items-start gap-2 text-sm text-gray-700">
+                      <input type="checkbox" checked={editing.scopes.includes(s)} onChange={() => toggleEditScope(s)} className="mt-0.5 w-4 h-4 accent-orange-600" />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                  <p className="text-[11px] text-gray-500">The key itself stays the same, so nothing needs changing in the other system.</p>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={saveScopes} className="px-4 py-2 rounded-xl bg-orange-600 text-white text-sm font-bold">Save permissions</button>
+                    <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-xl border border-gray-300 text-sm font-semibold">Cancel</button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>
