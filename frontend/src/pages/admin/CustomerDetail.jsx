@@ -2,6 +2,7 @@ import { paymentMethodLabel } from '../../utils/paymentMethod'
 import NotesCard from '../../components/NotesCard'
 import PayLinkButton from '../../components/PayLinkButton'
 import ChangePhoneModal from '../../components/ChangePhoneModal'
+import EditCustomerModal from '../../components/EditCustomerModal'
 import DownloadPdfButton from '../../components/DownloadPdfButton'
 import TimelineCard from '../../components/TimelineCard'
 import { planMoney } from '../../utils/planMoney'
@@ -73,6 +74,7 @@ export default function AdminCustomerDetail() {
   }
   const [returnModal, setReturnModal] = useState(false)
   const [changePhoneOpen, setChangePhoneOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
   const [refundOpen, setRefundOpen] = useState(false)
   const [refundReason, setRefundReason] = useState('')
   const [refundRemove, setRefundRemove] = useState(true)
@@ -369,7 +371,9 @@ export default function AdminCustomerDetail() {
       </div>
 
       {/* ── PERSONAL DETAILS ─────────────────────────────────── */}
-      <Section title="Personal Details">
+      <Section title="Personal Details" action={!isCollector && (
+        <button type="button" onClick={() => setEditOpen(true)} className="text-xs font-bold text-orange-600 hover:underline">Edit details</button>
+      )}>
         <Row label="Email" value={displayEmail(customer.email) || '— (none)'} />
         <Row label="Phone" value={customer.phone} />
         {customer.ghana_card_id && <Row label="Ghana Card ID" value={customer.ghana_card_id} mono />}
@@ -954,6 +958,10 @@ export default function AdminCustomerDetail() {
         </div>
       )}
 
+      {editOpen && (
+        <EditCustomerModal customer={customer} onClose={() => setEditOpen(false)} onSaved={fetchCustomer} />
+      )}
+
       {changePhoneOpen && device && (
         <ChangePhoneModal customerId={id} current={device} onClose={() => setChangePhoneOpen(false)} onDone={fetchCustomer} />
       )}
@@ -1033,10 +1041,13 @@ export default function AdminCustomerDetail() {
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
-function Section({ title, children }) {
+function Section({ title, action, children }) {
   return (
     <div className="bg-white rounded-2xl shadow-card p-4 mb-4">
-      <h3 className="text-sm font-bold text-gray-800 mb-3">{title}</h3>
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <h3 className="text-sm font-bold text-gray-800">{title}</h3>
+        {action || null}
+      </div>
       <div className="space-y-1.5 text-sm">{children}</div>
     </div>
   )

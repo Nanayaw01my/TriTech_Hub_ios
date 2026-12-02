@@ -234,46 +234,154 @@ const getCustomerDetail = async (req, res) => {
 
 /**
  * PUT /api/admin/customers/:id
+ *
+ * Correct a customer's details: name, phone, email, Ghana Card, work, income,
+ * location and guarantor. Saved through the document (not a raw update) so
+ * phone and Ghana Card numbers stay encrypted and the card fingerprint used
+ * for duplicate and do-not-sell checks is remade. The login account's name,
+ * phone and email follow, so SMS login codes and receipts go to the new number.
+ *
+ * Warnings (e.g. the card is already on another customer) come back as 409
+ * with needs_confirm; sending again with confirm: true saves anyway.
  */
 const updateCustomer = async (req, res) => {
   try {
-    const allowedFields = [
-      'full_name', 'phone', 'ghana_card_id', 'occupation',
-      'income', 'location', 'guarantor', 'photos',
-    ];
+    const { normCard, normPhone, checkIdentity } = require('../utils/idChecks');
+    const { placeholderEmail, isPlaceholderEmail } = require('../utils/customerEmail');
+    const customer = await Customer.findOne({ _id: req.params.id, deleted_at: null });
+    if (!customer) return res.status(404).json({ success: false, message: 'Customer not found.' });
+    const user = customer.user_id ? await User.findById(customer.user_id) : null;
 
-    const updates = {};
-    for (const field of allowedFields) {
-      if (req.body[field] !== undefined) {
-        updates[field] = req.body[field];
+    const b = req.body || {};
+    const str = (v, max = 120) => (v === undefined ? undefined : String(v ?? '').trim().slice(0, max));
+    const next = {
+      full_name: str(b.full_name, 100),
+      phone: str(b.phone, 20),
+      email: str(b.email, 120),
+      ghana_card_id: str(b.ghana_card_id, 20),
+      occupation: str(b.occupation),
+      income_amount: b.income?.amount,
+      income_source: str(b.income?.source),
+      location: b.location && typeof b.location === 'object' ? b.location : undefined,
+      guarantor: b.guarantor && typeof b.guarantor === 'object' ? b.guarantor : undefined,
+    };
+
+    // ── Check what was sent ──
+    if (next.full_name !== undefined && next.full_name.length < 2) {
+      return res.status(400).json({ success: false, message: 'Enter the customer\'s full name.' });
+    }
+    if (next.phone !== undefined && normPhone(next.phone).length !== 9) {
+      return res.status(400).json({ success: false, message: 'Enter a valid phone number, e.g. 0244123456.' });
+    }
+    if (next.guarantor?.phone && normPhone(next.guarantor.phone).length !== 9) {
+      return res.status(400).json({ success: false, message: 'Enter a valid phone number for the guarantor.' });
+    }
+    if (next.ghana_card_id && normCard(next.ghana_card_id).length < 10) {
+      return res.status(400).json({ success: false, message: 'Enter the full Ghana Card number, e.g. GHA-123456789-0.' });
+    }
+    if (next.income_amount !== undefined && next.income_amount !== '' && !(Number(next.income_amount) >= 0)) {
+      return res.status(400).json({ success: false, message: 'Income must be a number.' });
+    }
+    let emailOut;
+    if (next.email !== undefined) {
+      const clean = next.email.toLowerCase();
+      if (clean && !/^\S+@\S+\.\S+$/.test(clean)) {
+        return res.status(400).json({ success: false, message: 'Enter a valid email or leave it blank.' });
+      }
+      const account = user?.account_number || customer._id;
+      emailOut = clean || (isPlaceholderEmail(user?.email || customer.email) ? (user?.email || customer.email) : placeholderEmail(account));
+      if (clean && user && clean !== String(user.email || '').toLowerCase()) {
+        const taken = await User.findOne({ email: clean, _id: { $ne: user._id } }).select('_id').lean();
+        if (taken) return res.status(409).json({ success: false, message: 'Another account already uses this email.' });
       }
     }
 
-    const customer = await Customer.findByIdAndUpdate(
-      req.params.id,
-      { $set: updates },
-      { new: true, runValidators: true }
-    ).populate({ path: 'user_id', select: '-password' });
+    // ── What changes ──
+    const g0 = customer.guarantor || {};
+    const l0 = customer.location || {};
+    const before = {
+      full_name: customer.full_name, phone: customer.phone, email: customer.email, ghana_card_id: customer.ghana_card_id,
+      occupation: customer.occupation, income_amount: customer.income?.amount, income_source: customer.income?.source,
+      region: l0.region, district: l0.district, town: l0.town, landmark: l0.landmark, gps_address: l0.gps_address,
+      guarantor_name: g0.full_name, guarantor_phone: g0.phone, guarantor_ghana_card_id: g0.ghana_card_id, guarantor_relationship: g0.relationship,
+    };
+    const after = { ...before };
+    if (next.full_name !== undefined) after.full_name = next.full_name;
+    if (next.phone !== undefined) after.phone = next.phone;
+    if (emailOut !== undefined) after.email = emailOut;
+    if (next.ghana_card_id !== undefined) after.ghana_card_id = next.ghana_card_id.toUpperCase();
+    if (next.occupation !== undefined) after.occupation = next.occupation;
+    if (next.income_amount !== undefined) after.income_amount = next.income_amount === '' ? 0 : Number(next.income_amount);
+    if (next.income_source !== undefined) after.income_source = next.income_source;
+    for (const k of ['region', 'district', 'town', 'landmark', 'gps_address']) {
+      if (next.location && next.location[k] !== undefined) after[k] = str(next.location[k]);
+    }
+    const G = { full_name: 'guarantor_name', phone: 'guarantor_phone', ghana_card_id: 'guarantor_ghana_card_id', relationship: 'guarantor_relationship' };
+    for (const [k, out] of Object.entries(G)) {
+      if (next.guarantor && next.guarantor[k] !== undefined) after[out] = k === 'ghana_card_id' ? str(next.guarantor[k], 20).toUpperCase() : str(next.guarantor[k]);
+    }
+    const same = (a, c) => String(a ?? '') === String(c ?? '');
+    const changed = Object.keys(after).filter((k) => !same(before[k], after[k]));
+    if (!changed.length) return res.status(200).json({ success: true, message: 'Nothing changed.', data: { changed: [] } });
 
-    if (!customer) {
-      return res.status(404).json({ success: false, message: 'Customer not found.' });
+    // ── Same checks as at registration ──
+    const idFields = ['phone', 'ghana_card_id', 'guarantor_phone', 'guarantor_ghana_card_id'];
+    if (changed.some((k) => idFields.includes(k))) {
+      const { blocks, warns } = await checkIdentity({
+        ghana_card_id: after.ghana_card_id, guarantor_ghana_card_id: after.guarantor_ghana_card_id,
+        phone: after.phone, guarantor_phone: after.guarantor_phone, excludeCustomerId: customer._id,
+      });
+      // A card that was already on the do-not-sell list is not news; only block a new one.
+      const realBlocks = blocks.filter((m) => !/do-not-sell/.test(m) || changed.includes('ghana_card_id'));
+      if (realBlocks.length) return res.status(400).json({ success: false, message: realBlocks[0] });
+      if (warns.length && !b.confirm) {
+        return res.status(409).json({ success: false, needs_confirm: true, message: warns.map((w) => w.message).join(' '), data: { warnings: warns.map((w) => w.message) } });
+      }
     }
 
+    // ── Save ──
+    customer.full_name = after.full_name;
+    customer.phone = after.phone;
+    if (emailOut !== undefined) customer.email = after.email;
+    customer.ghana_card_id = after.ghana_card_id || null;
+    if (!after.ghana_card_id) { customer.ghana_card_hash = null; }
+    customer.occupation = after.occupation;
+    customer.set('income', { amount: Number(after.income_amount) || 0, source: after.income_source });
+    customer.set('location', { region: after.region, district: after.district, town: after.town, landmark: after.landmark, gps_address: after.gps_address });
+    customer.set('guarantor', { full_name: after.guarantor_name, phone: after.guarantor_phone, ghana_card_id: after.guarantor_ghana_card_id, relationship: after.guarantor_relationship });
+    await customer.save();
+
+    if (user && (changed.includes('full_name') || changed.includes('phone') || changed.includes('email'))) {
+      user.name = after.full_name;
+      user.phone = after.phone;
+      if (emailOut !== undefined) user.email = after.email;
+      await user.save();
+    }
+
+    // Before and after for the history. Ghana Card numbers only by their last 4.
+    const shown = (k, v) => {
+      if (v == null || v === '') return '';
+      if (/ghana_card_id$/.test(k)) return `…${String(v).slice(-4)}`;
+      if (k === 'email' && isPlaceholderEmail(v)) return '';
+      return v;
+    };
     await AuditLog.create({
       user_id: req.user._id,
       action: 'customer_updated',
       target_user_id: customer.user_id,
-      details: { customer_id: customer._id, updated_fields: Object.keys(updates) },
+      details: {
+        customer_id: customer._id,
+        customer: after.full_name,
+        updated_fields: changed,
+        changes: changed.map((k) => ({ field: k, from: shown(k, before[k]), to: shown(k, after[k]) })),
+      },
       ip_address: req.ip,
-    });
+    }).catch(() => {});
 
-    return res.status(200).json({
-      success: true,
-      message: 'Customer updated successfully.',
-      data: { customer },
-    });
+    return res.status(200).json({ success: true, message: 'Customer details saved.', data: { changed } });
   } catch (error) {
-    logger.error('Admin updateCustomer error:', error);
+    if (error?.code === 11000) return res.status(409).json({ success: false, message: 'Another account already uses this email.' });
+    logger.error('Admin updateCustomer error: %s', error.message);
     return res.status(500).json({ success: false, message: 'Server error.' });
   }
 };

@@ -187,6 +187,14 @@ const AUDIT_TEXT = {
 };
 
 /** GET timeline: payments, texts, locks/unlocks, notes and changes, newest first. */
+// Field names in a customer edit, for the timeline.
+const FIELD_TEXT = {
+  full_name: 'Name', phone: 'Phone', email: 'Email', ghana_card_id: 'Ghana Card', occupation: 'Occupation',
+  income_amount: 'Income', income_source: 'Income source', region: 'Region', district: 'District', town: 'Town',
+  landmark: 'Landmark', gps_address: 'GPS address', guarantor_name: 'Guarantor', guarantor_phone: 'Guarantor phone',
+  guarantor_ghana_card_id: 'Guarantor Ghana Card', guarantor_relationship: 'Guarantor relationship',
+};
+
 async function timelineHandler(req, res) {
   try {
     const c = await customerFor(req, req.params.id);
@@ -230,8 +238,10 @@ async function timelineHandler(req, res) {
       const extra = l.action === 'late_fee_waived' ? money(d.amount)
         : l.action === 'due_date_extended' ? `${d.days} day(s)`
           : l.action === 'payment_voided' ? `${money(d.amount)} — ${d.reason || ''}`
-            : (d.reason || '');
-      events.push({ type: 'event', at: l.created_at || l.createdAt, title: AUDIT_TEXT[l.action] || l.action, detail: String(extra || '').slice(0, 200), by: l.user_id?.name || (l.ip_address === 'scheduler' ? 'System' : '') });
+            : l.action === 'customer_updated' && Array.isArray(d.changes)
+              ? d.changes.map((c) => `${FIELD_TEXT[c.field] || c.field}: ${c.from || '—'} → ${c.to || '—'}`).join(' · ')
+              : (d.reason || '');
+      events.push({ type: 'event', at: l.created_at || l.createdAt, title: AUDIT_TEXT[l.action] || l.action, detail: String(extra || '').slice(0, 400), by: l.user_id?.name || (l.ip_address === 'scheduler' ? 'System' : '') });
     }
     for (const n of notes) {
       const bits = [];
