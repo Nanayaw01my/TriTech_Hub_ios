@@ -278,6 +278,8 @@ app.use('/api/agent', require('./routes/agent'));
 app.use('/api/pay', require('./routes/pay'));
 // Public API for other systems (API keys from Settings → API keys).
 app.use('/api/v1', require('./routes/publicApi'));
+// SmartLock (solar equipment with offline unlock codes). Off unless SMARTLOCK_ENABLED.
+app.use('/api/smartlock', require('./smartlock/routes'));
 
 // ─── SERVE REACT FRONTEND ─────────────────────────────────────────────────────
 
@@ -697,6 +699,7 @@ const startServer = async () => {
     await require('./utils/idChecks').backfillCardHashes()
       .catch((e) => logger.warn('[id-check] backfill skipped: %s', e.message));
     startScheduler();
+    require('./smartlock').startSmartlock().catch((e) => logger.error('[smartlock] start failed: %s', e.message));
   } catch (error) {
     logger.error('MongoDB init failed: %s', error.message);
   }
