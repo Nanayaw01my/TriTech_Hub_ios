@@ -7,6 +7,9 @@ import ErrorBoundary from './components/ErrorBoundary'
 import OfflineBanner from './components/OfflineBanner'
 import MaintenanceScreen from './components/MaintenanceScreen'
 import NotFound from './pages/NotFound'
+// SmartLock: loaded only when opened (off unless SMARTLOCK_ENABLED on the server).
+const SmartLock = React.lazy(() => import('./smartlock/SmartLock'))
+const smartlock = (base) => <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading SmartLock…</div>}><SmartLock base={base} /></React.Suspense>
 
 // Public pages
 import Login from './pages/Login'
@@ -173,6 +176,7 @@ function AppRoutes() {
         <Route path="audit-logs" element={<AdminAuditLogs />} />
         <Route path="settings" element={<AdminSettings />} />
         <Route path="about" element={<AdminAbout />} />
+        <Route path="smartlock/*" element={smartlock('/admin/smartlock')} />
       </Route>
 
       {/* Staff routes */}
@@ -192,6 +196,7 @@ function AppRoutes() {
         <Route path="customers/:id/edit" element={<StaffAddCustomer />} />
         <Route path="customers/:id" element={<StaffCustomerDetail />} />
         <Route path="about" element={<StaffAbout />} />
+        <Route path="smartlock/*" element={smartlock('/staff/smartlock')} />
       </Route>
 
       {/* Customer routes */}
