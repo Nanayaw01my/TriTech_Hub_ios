@@ -324,6 +324,8 @@ router.get('/staff-phones/computer-script', staffPhones.staffComputerScript);
 router.get('/staff-phones/app-policy', staffPhones.getAppPolicy);
 router.put('/staff-phones/app-policy', staffPhones.setAppPolicy);
 router.put('/staff-phones/:id', [param('id').isMongoId()], staffPhones.updateStaffPhone);
+router.get('/staff-phones/:id/apps', [param('id').isMongoId()], staffPhones.getPhoneApps);
+router.put('/staff-phones/:id/apps', [param('id').isMongoId()], staffPhones.setPhoneApp);
 router.post('/staff-phones/:id/wipe', [param('id').isMongoId()], staffPhones.wipeStaffPhone);
 router.post('/staff-phones/:id/cancel-wipe', [param('id').isMongoId()], staffPhones.cancelWipeStaffPhone);
 router.get('/unknown-phones', getUnknownPhones);

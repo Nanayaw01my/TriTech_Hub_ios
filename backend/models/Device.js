@@ -115,6 +115,10 @@ const DeviceSchema = new mongoose.Schema(
         sims: [{ _id: false, slot: Number, carrier: String, number: String, iccid_tail: String }],
         at: { type: Date, default: null },
       },
+      // Staff phones: every app with an icon (p package, l name, s came with the
+      // phone, h hidden now, k always kept), as last reported.
+      apps: [{ _id: false, p: String, l: String, s: Boolean, h: Boolean, k: Boolean }],
+      apps_at: { type: Date, default: null },
       // Fingerprint of the SIM card(s) in the phone ('' = no SIM). A change on a
       // staff phone texts the company.
       sim_key: { type: String, default: null },
@@ -165,6 +169,12 @@ const DeviceSchema = new mongoose.Schema(
     staff_note: { type: String, trim: true, default: null, maxlength: 120 },
     // Staff phone: let this one phone use every app (overrides the allowed-apps rule).
     staff_apps_open: { type: Boolean, default: false },
+    // Staff phone: apps the admin switched on or off for this phone (package names),
+    // on top of the company rule.
+    staff_app_rules: {
+      allow: [{ type: String, trim: true }],
+      block: [{ type: String, trim: true }],
+    },
   },
   {
     timestamps: true,

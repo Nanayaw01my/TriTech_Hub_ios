@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import Skeleton from '../../components/Skeleton'
 import LocationModal from '../../components/LocationModal'
 import ConfirmModal from '../../components/ConfirmModal'
+import StaffPhoneAppsModal from '../../components/StaffPhoneAppsModal'
 import { formatDistanceToNow } from 'date-fns'
 
 const ago = (d) => (d ? formatDistanceToNow(new Date(d), { addSuffix: true }) : 'never')
@@ -74,6 +75,7 @@ export default function StaffPhones() {
   const [locate, setLocate] = useState(null)
   const [unenroll, setUnenroll] = useState(null)
   const [wipe, setWipe] = useState(null)
+  const [appsFor, setAppsFor] = useState(null)
   const [wipeText, setWipeText] = useState('')
   const [scriptBusy, setScriptBusy] = useState(false)
   const [showSetup, setShowSetup] = useState(false)
@@ -267,6 +269,8 @@ export default function StaffPhones() {
                       )}
 
                       <div className="mt-3 flex flex-wrap gap-2">
+                        <button onClick={() => setAppsFor(p)}
+                          className="flex-1 min-w-[90px] py-2 rounded-xl text-sm font-semibold border border-gray-200 text-gray-700">📱 Apps</button>
                         <button onClick={() => setLocate({ id: p._id, label: `${p.model}${p.used_by ? ` · ${p.used_by.name}` : ''}` })}
                           className="flex-1 min-w-[90px] py-2 rounded-xl text-sm font-semibold border border-gray-200 text-gray-700">📍 Locate</button>
                         {locked && !wipePending ? (
@@ -312,6 +316,8 @@ export default function StaffPhones() {
         onConfirm={doUnenroll}
         onClose={() => setUnenroll(null)}
       />
+
+      {appsFor && <StaffPhoneAppsModal phone={appsFor} onClose={() => setAppsFor(null)} />}
 
       {wipe && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setWipe(null)}>

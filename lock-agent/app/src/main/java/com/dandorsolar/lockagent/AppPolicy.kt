@@ -2,6 +2,8 @@ package com.dandorsolar.lockagent
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -46,7 +48,8 @@ object AppPolicy {
 
     private val WEBVIEW_PACKAGES = listOf("com.google.android.webview", "com.android.webview", "com.google.android.trichromelibrary")
 
-    private fun allowed(c: Context, roles: Set<String>, extra: List<String>): Set<String> {
+    /** Apps that must never be hidden: ours, the web viewer, home screen, keyboards, SIM menu. */
+    private fun keptAlways(c: Context): Set<String> {
         val out = linkedSetOf(c.packageName)
         // Never hide the web viewer: the sales app can't show anything without it.
         out.addAll(WEBVIEW_PACKAGES)
@@ -54,13 +57,19 @@ object AppPolicy {
         val wv = webViewProvider()
         if (wv != null) out.add(wv) else out.add("com.android.chrome")
         Prefs.companionPkg(c).takeIf { it.isNotEmpty() }?.let { out.add(it) }
-        out.addAll(ALWAYS); out.addAll(extra)
+        out.addAll(ALWAYS)
         // Home screen(s) and keyboards: hiding them would break the phone.
         out.addAll(pkgsFor(c, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)))
         runCatching {
             val imm = c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             imm.enabledInputMethodList.forEach { out.add(it.packageName) }
         }
+        return out
+    }
+
+    private fun allowed(c: Context, roles: Set<String>, extra: List<String>): Set<String> {
+        val out = LinkedHashSet(keptAlways(c))
+        out.addAll(extra)
         for (r in roles) {
             ROLE_PACKAGES[r]?.let { out.addAll(it) }
             when (r) {
@@ -84,32 +93,46 @@ object AppPolicy {
         return out
     }
 
-    /** Apply the server's rule. Called after each check-in on staff phones. */
+    private fun strings(a: org.json.JSONArray?): List<String> =
+        (0 until (a?.length() ?: 0)).mapNotNull { a?.optString(it)?.takeIf { s -> s.isNotBlank() } }
+
+    /**
+     * Apply the server's rule. Called after each check-in on staff phones.
+     * restrict on: only allowed apps (by kind, plus apps the admin switched on)
+     * work; restrict off: everything works except apps the admin switched off.
+     */
     fun apply(c: Context, j: JSONObject?) {
+        if (j != null) Prefs.setAppsWanted(c, j.optBoolean("send_apps", false))
         if (!Policy.isOwner(c) || !Prefs.isStaffPhone(c)) return
         val p = j?.optJSONObject("app_policy")
-        if (p == null || !p.optBoolean("restrict", false)) { lift(c); return }
-        val roles = mutableSetOf<String>()
-        p.optJSONArray("roles")?.let { a -> for (i in 0 until a.length()) roles.add(a.optString(i)) }
-        val extra = mutableListOf<String>()
-        p.optJSONArray("extra")?.let { a -> for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let { extra.add(it) } }
+        val restrict = p?.optBoolean("restrict", false) == true
+        val kept = keptAlways(c)
+        val block = strings(p?.optJSONArray("block")).filter { it !in kept }.toSet()
+        if (p == null || (!restrict && block.isEmpty())) { lift(c); return }
+        val roles = strings(p.optJSONArray("roles")).toSet()
+        val extra = strings(p.optJSONArray("extra")) + strings(p.optJSONArray("allow"))
 
         val dpm = Policy.dpm(c); val admin = Policy.admin(c)
-        restrictInstalls(c, true)
-        val ok = allowed(c, roles, extra)
+        restrictInstalls(c, restrict)
+        val ok = if (restrict) allowed(c, roles, extra) else emptySet()
+        val shouldHide = { pkg: String -> pkg !in kept && (pkg in block || (restrict && pkg !in ok)) }
         val launchable = pkgsFor(c, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)).toSet()
         val hidden = Prefs.hiddenApps(c).toMutableSet()
+        var changed = false
         // Unhide anything now allowed.
-        for (pkg in hidden.toList()) if (pkg in ok) {
+        for (pkg in hidden.toList()) if (!shouldHide(pkg)) {
             runCatching { dpm.setApplicationHidden(admin, pkg, false) }
-            hidden.remove(pkg)
+            hidden.remove(pkg); changed = true
         }
         // Hide every app with an icon that isn't allowed.
-        for (pkg in launchable) if (pkg !in ok && pkg !in hidden) {
-            if (runCatching { dpm.setApplicationHidden(admin, pkg, true) }.getOrDefault(false)) hidden.add(pkg)
+        for (pkg in launchable) if (shouldHide(pkg) && pkg !in hidden) {
+            if (runCatching { dpm.setApplicationHidden(admin, pkg, true) }.getOrDefault(false)) { hidden.add(pkg); changed = true }
         }
         Prefs.setHiddenApps(c, hidden)
-        Prefs.setAppsRestricted(c, true)
+        Prefs.setAppsRestricted(c, restrict)
+        // Report the new list soon, so the admin sees the switch take effect.
+        if (changed) runCatching { App.syncLater(c, 1) }
+        if (!restrict) { Prefs.limitedBrowser(c).takeIf { it.isNotEmpty() }?.let { limitBrowser(c, it, false) }; return }
         // The web viewer is Chrome on this phone and browsing isn't allowed:
         // keep Chrome (the apps need it) but let it open only our own sites.
         val provider = webViewProvider()
@@ -160,6 +183,29 @@ object AppPolicy {
     /** After our own install: block again if the rule is on. */
     fun afterOwnInstall(c: Context) { if (Prefs.appsRestricted(c)) restrictInstalls(c, true) }
 
-    /** For the check-in report: apps hidden (-1 = rule off). */
-    fun hiddenCount(c: Context): Int = if (Prefs.appsRestricted(c)) Prefs.hiddenApps(c).size else -1
+    /** For the check-in report: apps hidden (-1 = rule off and nothing hidden). */
+    fun hiddenCount(c: Context): Int = if (Prefs.appsRestricted(c) || Prefs.hiddenApps(c).isNotEmpty()) Prefs.hiddenApps(c).size else -1
+
+    /**
+     * Every app with a home-screen icon, including the ones we hid, for the
+     * admin's list: p = package, l = name, s = came with the phone,
+     * h = hidden now, k = always kept (can't be switched off).
+     */
+    fun appList(c: Context): org.json.JSONArray {
+        val pm = c.packageManager
+        val hidden = Prefs.hiddenApps(c)
+        val kept = keptAlways(c)
+        val pkgs = (pkgsFor(c, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)) + hidden).toSet()
+        val rows = pkgs.mapNotNull { pkg ->
+            val info = runCatching {
+                @Suppress("DEPRECATION")
+                pm.getApplicationInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES)
+            }.getOrNull() ?: return@mapNotNull null
+            val label = runCatching { info.loadLabel(pm).toString() }.getOrDefault(pkg).take(40)
+            JSONObject().put("p", pkg).put("l", label)
+                .put("s", (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0)
+                .put("h", pkg in hidden).put("k", pkg in kept)
+        }.sortedBy { it.optString("l").lowercase() }.take(200)
+        return org.json.JSONArray(rows)
+    }
 }

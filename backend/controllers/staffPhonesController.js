@@ -230,4 +230,63 @@ const setAppPolicy = async (req, res) => {
   }
 };
 
-module.exports = { getAppPolicy, setAppPolicy, listStaffPhones, staffComputerScript, updateStaffPhone, wipeStaffPhone, cancelWipeStaffPhone, appNumber };
+/**
+ * GET /api/admin/staff-phones/:id/apps: the apps on this phone, each with the
+ * admin's switch for it (allow / block / default = follow the company rule).
+ */
+const getPhoneApps = async (req, res) => {
+  try {
+    const d = await Device.findOne({ _id: req.params.id, kind: 'staff' }).select('model imei agent.apps agent.apps_at agent.last_heartbeat staff_app_rules staff_apps_open').lean();
+    if (!d) return res.status(404).json({ success: false, message: 'Staff phone not found.' });
+    const s = await Settings.getSingleton();
+    const rules = d.staff_app_rules || {};
+    const allow = new Set(rules.allow || []);
+    const block = new Set(rules.block || []);
+    const apps = (d.agent?.apps || []).map((a) => ({
+      package: a.p, name: a.l, system: !!a.s, hidden: !!a.h, kept: !!a.k,
+      rule: allow.has(a.p) ? 'allow' : block.has(a.p) ? 'block' : 'default',
+    }));
+    // Switched but not on the list (e.g. uninstalled since): still shown so it can be cleared.
+    for (const p of [...allow, ...block]) {
+      if (!apps.some((a) => a.package === p)) apps.push({ package: p, name: p, system: false, hidden: block.has(p), kept: false, rule: allow.has(p) ? 'allow' : 'block', missing: true });
+    }
+    return res.json({ success: true, data: {
+      apps, reported_at: d.agent?.apps_at || null, last_check_in: d.agent?.last_heartbeat || null,
+      restrict: (s.staff_apps?.restrict !== false) && !d.staff_apps_open,
+    } });
+  } catch (error) {
+    logger.error('getPhoneApps error: %s', error.message);
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+};
+
+/** PUT /api/admin/staff-phones/:id/apps { package, rule: allow|block|default } */
+const setPhoneApp = async (req, res) => {
+  try {
+    const pkg = String(req.body?.package || '').trim();
+    const rule = String(req.body?.rule || '');
+    if (!PKG_RE.test(pkg)) return res.status(400).json({ success: false, message: 'Not an app package name.' });
+    if (!['allow', 'block', 'default'].includes(rule)) return res.status(400).json({ success: false, message: 'Choose allow, block or default.' });
+    const d = await Device.findOne({ _id: req.params.id, kind: 'staff' });
+    if (!d) return res.status(404).json({ success: false, message: 'Staff phone not found.' });
+    const app = (d.agent?.apps || []).find((a) => a.p === pkg);
+    if (app?.k && rule === 'block') return res.status(400).json({ success: false, message: `${app.l} is needed for the phone to work and can't be switched off.` });
+    const allow = new Set((d.staff_app_rules?.allow || []).filter((x) => x !== pkg));
+    const block = new Set((d.staff_app_rules?.block || []).filter((x) => x !== pkg));
+    if (rule === 'allow') allow.add(pkg);
+    if (rule === 'block') block.add(pkg);
+    d.staff_app_rules = { allow: [...allow].slice(0, 100), block: [...block].slice(0, 100) };
+    d.markModified('staff_app_rules');
+    await d.save();
+    try { await agent.pushCommand(d); } catch { /* next check-in */ }
+    await AuditLog.create({ user_id: req.user._id, action: 'staff_phone_updated', ip_address: req.ip,
+      details: { device_id: d._id, model: d.model, imei: d.imei, app: pkg, app_name: app?.l || pkg, rule } }).catch(() => {});
+    const name = app?.l || pkg;
+    return res.json({ success: true, message: rule === 'block' ? `${name} will be switched off on this phone.` : rule === 'allow' ? `${name} will be switched on on this phone.` : `${name} follows the company rule again.` });
+  } catch (error) {
+    logger.error('setPhoneApp error: %s', error.message);
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+};
+
+module.exports = { getPhoneApps, setPhoneApp, getAppPolicy, setAppPolicy, listStaffPhones, staffComputerScript, updateStaffPhone, wipeStaffPhone, cancelWipeStaffPhone, appNumber };

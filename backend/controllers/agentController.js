@@ -108,8 +108,17 @@ async function lockInfoFor(device) {
         const restrict = sa.restrict !== false && !device.staff_apps_open;
         const allow = sa.allow || {};
         const roles = ['phone', 'messages', 'camera', 'settings', 'whatsapp', 'browser'].filter((k) => (allow[k] === undefined ? ['phone', 'messages', 'camera', 'settings'].includes(k) : !!allow[k]));
-        return { restrict, roles, extra: (sa.extra || []).filter(Boolean).slice(0, 30) };
+        const rules = device.staff_app_rules || {};
+        return {
+          restrict, roles, extra: (sa.extra || []).filter(Boolean).slice(0, 30),
+          // This phone's own switches: allow wins over the rule, block hides it
+          // (block applies even when the rule is off or the phone is open).
+          allow: (rules.allow || []).filter(Boolean).slice(0, 100),
+          block: (rules.block || []).filter(Boolean).slice(0, 100),
+        };
       })(),
+      // Ask for the app list when we have none or it's more than 6 hours old.
+      send_apps: !device.agent?.apps_at || Date.now() - new Date(device.agent.apps_at).getTime() > 6 * 60 * 60 * 1000,
       pay_url: '',
       amount_due: 0,
       frp_accounts: frpAccounts,
@@ -399,6 +408,15 @@ const heartbeat = async (req, res) => {
     await noteBackOnline(device);
     device.agent.last_heartbeat = new Date();
     try { await noteStatus(device, status); } catch (e) { logger.warn('[agent] status: %s', e.message); }
+    // Staff phones: the list of apps (sent when it changes or when asked).
+    if (Array.isArray(status?.apps)) {
+      const PKG = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/;
+      device.agent.apps = status.apps.slice(0, 200).filter((a) => a && PKG.test(String(a.p || ''))).map((a) => ({
+        p: String(a.p).slice(0, 120), l: String(a.l || a.p).slice(0, 40), s: !!a.s, h: !!a.h, k: !!a.k,
+      }));
+      device.agent.apps_at = new Date();
+      device.markModified('agent.apps');
+    }
     if (fcm_token && fcm_token !== device.agent.fcm_token) device.agent.fcm_token = fcm_token;
     if (android_version) device.agent.android_version = android_version;
     if (app_version) device.agent.app_version = app_version;

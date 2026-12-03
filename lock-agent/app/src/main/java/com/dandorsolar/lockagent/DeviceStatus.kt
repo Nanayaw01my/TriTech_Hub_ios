@@ -18,6 +18,15 @@ import java.security.MessageDigest
  * SIM's serial are sent).
  */
 object DeviceStatus {
+    /** Fingerprint of the app list in the report being sent (saved once it arrives). */
+    @Volatile private var pendingAppsKey: String? = null
+
+    /** The check-in went through: the server has this app list. */
+    fun reported(c: Context) {
+        pendingAppsKey?.let { Prefs.setAppsSentKey(c, it) }
+        pendingAppsKey = null
+    }
+
     @SuppressLint("MissingPermission", "HardwareIds")
     fun collect(c: Context): JSONObject {
         val o = JSONObject()
@@ -25,6 +34,13 @@ object DeviceStatus {
             val v = SalesApp.installedVersion(c)
             o.put("sales_app", if (v.isEmpty() && Prefs.companionError(c).isNotEmpty()) "error: ${Prefs.companionError(c).take(30)}" else v)
             o.put("apps_hidden", AppPolicy.hiddenCount(c))
+            // The app list: when the server asks, or when it changed since last sent.
+            val apps = AppPolicy.appList(c)
+            val key = sha(apps.toString())
+            if (Prefs.appsWanted(c) || key != Prefs.appsSentKey(c)) {
+                o.put("apps", apps)
+                pendingAppsKey = key
+            }
         }
         runCatching {
             val bm = c.getSystemService(Context.BATTERY_SERVICE) as BatteryManager

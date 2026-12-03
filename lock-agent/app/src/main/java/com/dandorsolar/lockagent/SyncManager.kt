@@ -77,6 +77,7 @@ object SyncManager {
             val j = res.json
             if (res.ok && j != null) {
                 synced = true
+                runCatching { DeviceStatus.reported(c) }
                 // Tamper/shutdown events that couldn't be sent at the time.
                 runCatching { DeviceEvents.flush(c) }
                 Prefs.setLastSyncOk(c, System.currentTimeMillis()) // dead-man: fed a heartbeat
