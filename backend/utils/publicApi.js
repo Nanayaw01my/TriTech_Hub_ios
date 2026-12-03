@@ -414,8 +414,8 @@ async function listProductSales(req, res) {
       ProductSale.countDocuments(q),
     ]);
     return res.json({ success: true, data: rows.map((s) => ({
-      id: s._id, sale_no: s.sale_no, date: s.createdAt, product: s.product_name, product_external_id: s.product_id?.external_id || null, sku: s.product_id?.sku || null,
-      qty: s.qty, mode: s.mode, total: s.total, paid: s.paid_total, balance: s.balance, status: s.status,
+      id: s._id, sale_no: s.sale_no, date: s.sold_at || s.createdAt, product: s.product_name, product_external_id: s.product_id?.external_id || null, sku: s.product_id?.sku || null,
+      qty: s.qty, mode: s.mode, total: s.total, list_total: s.list_total ?? s.total, discount: s.discount || 0, paid: s.paid_total, balance: s.balance, status: s.status,
       customer: { name: s.customer?.name, phone: s.customer?.phone },
       dsr: s.staff_id ? { name: s.staff_id.name, staff_id: s.staff_id.staff_id, phone: s.staff_id.phone || null, email: s.staff_id.email || null } : null,
     })), page: pg.page, limit: pg.limit, total, has_more: pg.skip + rows.length < total });

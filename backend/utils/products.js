@@ -82,7 +82,24 @@ function terms(product, mode, frequency) {
   return { unit: Number(i.total_price) || Number(product.price) || 0, deposit: Number(i.deposit) || 0, payments };
 }
 
-async function createSale({ staff, productId, qty, mode, frequency, customer = {}, deposit, note, paidNow, method }) {
+/** A time from the phone: kept if within the last 14 days, else now. */
+function phoneTime(v) {
+  const t = Number(v) || Date.parse(v);
+  if (!Number.isFinite(t)) return null;
+  const now = Date.now();
+  if (t > now + 5 * 60 * 1000 || t < now - 14 * DAY) return null;
+  return new Date(Math.min(t, now));
+}
+
+async function createSale({ staff, productId, qty, mode, frequency, customer = {}, deposit, note, paidNow, method, discount, discountReason, clientRef, soldAt }) {
+  // Sent again (weak network, or queued on the phone): the first one stands.
+  const ref = clientRef && /^[A-Za-z0-9_-]{8,64}$/.test(String(clientRef)) ? String(clientRef) : null;
+  if (ref) {
+    const had = await ProductSale.findOne({ client_ref: ref });
+    if (had) { had.$locals = { duplicate: true }; return had; }
+  }
+  const when = phoneTime(soldAt);
+  const offline = !!(when && Date.now() - when.getTime() > 2 * 60 * 1000);
   const product = await Product.findById(productId);
   if (!product || !product.active) throw new ProductError('Product not found.', 404);
   const n = Math.round(Number(qty) || 1);
@@ -108,7 +125,17 @@ async function createSale({ staff, productId, qty, mode, frequency, customer = {
     if (!c.guarantor_name || (formatPhone(c.guarantor_phone) || '').length !== 12) throw new ProductError('Installments need a guarantor name and phone number.');
     if (formatPhone(c.guarantor_phone) === formatPhone(c.phone)) throw new ProductError('The guarantor must be someone else (different phone number).');
   }
-  const total = r2(t.unit * n);
+  const listTotal = r2(t.unit * n);
+  // Discount: money off the whole sale, up to the company's limit.
+  const off = discount === undefined || discount === null || discount === '' ? 0 : r2(discount);
+  if (!(off >= 0)) throw new ProductError('The discount must be a number.');
+  if (off > 0) {
+    const Settings = require('../models/Settings');
+    const pct = Number((await Settings.getSingleton()).product_discount_max_pct ?? 10);
+    const max = r2((listTotal * pct) / 100);
+    if (off > max + 0.009) throw new ProductError(pct > 0 ? `The most you can take off is ${money(max)} (${pct}% of ${money(listTotal)}).` : 'Discounts are switched off. Ask the office.');
+  }
+  const total = r2(listTotal - off);
   let dep = 0;
   if (mode === 'installment') {
     const minDep = r2(t.deposit * n);
@@ -126,6 +153,12 @@ async function createSale({ staff, productId, qty, mode, frequency, customer = {
     qty: n,
     mode,
     total,
+    list_total: listTotal,
+    discount: off,
+    discount_reason: off > 0 && discountReason ? String(discountReason).trim().slice(0, 120) : null,
+    sold_at: when || new Date(),
+    client_ref: ref || undefined,
+    offline,
     customer: c,
     staff_id: staffId,
     branch: staffId ? normalizeBranch(staffUser?.branch) || null : 'Office',
@@ -138,19 +171,34 @@ async function createSale({ staff, productId, qty, mode, frequency, customer = {
     pay_token: token(),
     note: note ? String(note).slice(0, 200) : null,
   });
-  // Stock leaves the DSR when the item is handed over.
-  if (staffId) await takeStock({ productId: product._id, staffId, qty: n, kind: 'sale', by: staffId, saleId: sale._id, source: 'dsr' });
+  // Stock leaves the DSR when the item is handed over. A sale made offline
+  // already happened: if the stock here has gone since (e.g. returned), it is
+  // still saved and flagged for the office to check.
+  let took = false;
+  if (staffId) {
+    try {
+      await takeStock({ productId: product._id, staffId, qty: n, kind: 'sale', by: staffId, saleId: sale._id, source: 'dsr' });
+      took = true;
+    } catch (e) {
+      if (!offline) throw e;
+      sale.stock_short = true;
+    }
+  }
   try {
     await sale.save();
   } catch (e) {
-    if (staffId) await dispatchStock({ productId: product._id, staffId, qty: n, source: 'system', note: 'Sale could not be saved: stock put back' }).catch(() => {});
+    if (took) await dispatchStock({ productId: product._id, staffId, qty: n, source: 'system', note: 'Sale could not be saved: stock put back' }).catch(() => {});
+    if (e.code === 11000 && ref) {
+      const had = await ProductSale.findOne({ client_ref: ref });
+      if (had) { had.$locals = { duplicate: true }; return had; }
+    }
     throw e;
   }
   // Money the DSR collected at the sale (cash / MoMo, recorded by hand).
   const now = paidNow === undefined || paidNow === null || paidNow === '' ? 0 : r2(paidNow);
   if (now > 0) {
     const m = ['cash', 'momo'].includes(method) ? method : 'cash';
-    const r = await applyPayment(sale._id, { amount: now, method: m, by: staff?._id || null, note: staffId ? 'Collected by DSR at the sale' : 'Collected at the sale' });
+    const r = await applyPayment(sale._id, { amount: now, method: m, by: staff?._id || null, at: when, reference: ref ? `dsr-sale:${ref}` : null, note: staffId ? 'Collected by DSR at the sale' : 'Collected at the sale' });
     return r.sale;
   }
   return sale;
@@ -197,9 +245,11 @@ function recompute(sale) {
 }
 
 /** Money received for a sale. Idempotent by reference. */
-async function applyPayment(saleId, { amount, method, reference = null, by = null, note = null, sms = true }) {
+async function applyPayment(saleId, { amount, method, reference = null, by = null, note = null, sms = true, at = null }) {
   const sale = await ProductSale.findById(saleId);
   if (!sale) throw new ProductError('Sale not found.', 404);
+  // Already recorded (the phone sent it again): nothing more to do.
+  if (reference && await ProductPayment.exists({ reference })) return { duplicate: true, sale };
   if (['cancelled', 'paid', 'completed'].includes(sale.status)) throw new ProductError(`This sale is ${sale.status === 'cancelled' ? 'cancelled' : 'already fully paid'}.`);
   const amt = r2(amount);
   if (!(amt >= 1)) throw new ProductError('The minimum payment is GHS 1.');
@@ -207,7 +257,7 @@ async function applyPayment(saleId, { amount, method, reference = null, by = nul
   const kind = sale.mode === 'full' ? 'full' : sale.status === 'awaiting_payment' ? 'deposit' : 'installment';
   let pay;
   try {
-    pay = await ProductPayment.create({ sale_id: sale._id, amount: amt, method, kind, reference: reference || undefined, by, note });
+    pay = await ProductPayment.create({ sale_id: sale._id, amount: amt, method, kind, reference: reference || undefined, by, note, ...(at ? { at } : {}) });
   } catch (e) {
     if (e.code === 11000) return { duplicate: true, sale };
     throw e;
@@ -293,5 +343,5 @@ async function productReminders() {
 
 module.exports = {
   ProductError, dispatchStock, takeStock, setStock, createSale, applyPayment, applyPaystack, cancelSale,
-  amountDue, recompute, terms, productReminders, token,
+  amountDue, recompute, terms, productReminders, token, phoneTime,
 };

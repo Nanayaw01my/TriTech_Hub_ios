@@ -71,6 +71,33 @@ function ProductForm({ product, onClose, onSaved }) {
   )
 }
 
+/** The most a DSR may take off a sale. */
+function DiscountLimitCard() {
+  const [pct, setPct] = useState(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { api.get('/admin/product-settings').then((r) => setPct(String(r.data?.data?.discount_max_pct ?? 10))).catch(() => setPct('10')) }, [])
+  const save = async () => {
+    setBusy(true)
+    try { const r = await api.put('/admin/product-settings', { discount_max_pct: Number(pct) }); toast.success(r.data?.message || 'Saved.') }
+    catch (err) { toast.error(err?.response?.data?.message || 'Could not save.') } finally { setBusy(false) }
+  }
+  if (pct === null) return null
+  return (
+    <div className="bg-white rounded-2xl shadow-card p-4 mb-3">
+      <p className="text-sm font-bold text-gray-900">Discounts</p>
+      <p className="text-xs text-gray-500 mt-0.5">The most a DSR can take off a sale, as a % of the price. They must say why. 0 = no discounts.</p>
+      <div className="flex gap-2 mt-2">
+        <div className="relative flex-1">
+          <input type="number" inputMode="decimal" min="0" max="50" value={pct} onChange={(e) => setPct(e.target.value)}
+            className="w-full px-3 py-2.5 pr-8 border-2 border-gray-200 rounded-xl text-sm focus:border-orange-500 outline-none" aria-label="Most discount in percent" />
+          <span className="absolute right-3 top-2.5 text-sm text-gray-500">%</span>
+        </div>
+        <button onClick={save} disabled={busy} className="px-4 py-2.5 rounded-xl bg-gray-900 text-white text-sm font-bold disabled:opacity-50">{busy ? 'Saving…' : 'Save'}</button>
+      </div>
+    </div>
+  )
+}
+
 export default function Products() {
   const [tab, setTab] = useState('products')
   const [products, setProducts] = useState(null)
@@ -148,6 +175,7 @@ export default function Products() {
 
         {tab === 'products' && (products === null ? <Skeleton className="h-64 w-full" rounded="rounded-2xl" /> : (
           <>
+            <DiscountLimitCard />
             <button onClick={() => setEdit('new')} className="mb-3 w-full py-3 rounded-2xl bg-orange-600 text-white font-bold text-sm">＋ Add a product</button>
             {products.length === 0 && <p className="text-sm text-gray-500 bg-white rounded-2xl p-6 text-center">No products yet. They appear here when your shop system syncs, or add one.</p>}
             <div className="space-y-2">
@@ -246,6 +274,9 @@ export default function Products() {
                   <div className="bg-gray-50 rounded-xl p-2"><p className="text-[10px] text-gray-500">Paid</p><p className="text-sm font-bold">{ghs(s.paid_total)}</p></div>
                   <div className="bg-gray-50 rounded-xl p-2"><p className="text-[10px] text-gray-500">Still owed</p><p className="text-sm font-bold">{ghs(s.balance)}</p></div>
                 </div>
+                {s.discount > 0 && <p className="text-xs text-green-700 mt-2">{ghs(s.discount)} off {ghs(s.list_total)}{s.discount_reason ? `: ${s.discount_reason}` : ''}</p>}
+                {s.offline && <p className="text-xs text-gray-500 mt-1">Sold without internet on {new Date(s.sold_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}, sent later.</p>}
+                {s.stock_short && <p className="text-xs text-red-700 mt-1">Check stock: when this offline sale arrived, the DSR no longer had this product in the system.</p>}
                 {['awaiting_payment', 'active', 'defaulted'].includes(s.status) && (
                   <div className="flex flex-wrap gap-2 mt-2">
                     <button onClick={() => recordPay(s)} className="px-3 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold">Record cash / MoMo</button>

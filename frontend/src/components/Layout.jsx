@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext'
 import ConfirmModal from './ConfirmModal'
 import api from '../api/axios'
 import useLogo from '../hooks/useLogo'
+import toast from 'react-hot-toast'
+import { startOfflineSender, queue } from '../utils/offlineSales'
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 const Icon = {
@@ -342,6 +344,13 @@ export default function Layout({ role }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [keyboardOpen, setKeyboardOpen] = useState(false)
 
+  // DSRs: product sales saved on the phone without internet are sent as soon
+  // as it is back, whichever screen is open.
+  useEffect(() => {
+    if (user?.role !== 'staff') return
+    startOfflineSender((r) => { if (r.sent) toast.success(`${r.sent} sale(s)/payment(s) saved offline were sent to the office.`) })
+  }, [user?.role])
+
   useEffect(() => {
     const title = getPageTitle(location.pathname)
     document.title = title === 'Dan & Dor Solar Company Ltd.' ? 'Dan & Dor Solar Company Ltd.' : `${title} · Dan & Dor Solar Company Ltd.`
@@ -531,7 +540,9 @@ export default function Layout({ role }) {
         onClose={() => setLogoutModal(false)}
         onConfirm={handleLogout}
         title="Sign Out"
-        message="Are you sure you want to sign out of Dan & Dor Solar Company Ltd.?"
+        message={queue().length
+          ? `${queue().length} sale(s)/payment(s) are saved on this phone and not sent yet. They stay here and send after you sign back in. Sign out?`
+          : 'Are you sure you want to sign out of Dan & Dor Solar Company Ltd.?'}
         confirmText="Sign Out"
         cancelText="Cancel"
         confirmVariant="danger"

@@ -220,6 +220,8 @@ router.get('/product-sales', productCtl.listSales);
 router.post('/product-sales/:id/payment', productCtl.recordPayment);
 router.post('/product-sales/:id/cancel', productCtl.cancelSale);
 router.get('/product-cash', productCtl.cashCollected);
+router.get('/product-settings', productCtl.getProductSettings);
+router.put('/product-settings', productCtl.setProductSettings);
 router.get('/product-sync', async (req, res) => {
   const s = await require('../models/Settings').getSingleton();
   const { syncConfigured } = require('../utils/shopSync');

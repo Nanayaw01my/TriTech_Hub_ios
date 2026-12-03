@@ -12,6 +12,17 @@ const ProductSaleSchema = new mongoose.Schema(
     qty: { type: Number, required: true, min: 1 },
     mode: { type: String, enum: ['full', 'installment'], required: true },
     total: { type: Number, required: true, min: 0 },
+    // Price before the discount, and the discount the DSR gave (total = list_total - discount).
+    list_total: { type: Number, default: null },
+    discount: { type: Number, default: 0, min: 0 },
+    discount_reason: { type: String, trim: true, default: null, maxlength: 120 },
+    // Made on the phone without internet: when it was really sold, and the
+    // phone's id for it (a sale sent twice is saved once).
+    sold_at: { type: Date, default: null },
+    client_ref: { type: String, default: undefined },
+    offline: { type: Boolean, default: false },
+    // Sent from the phone after the DSR's stock here had already gone (e.g. returned to the shop).
+    stock_short: { type: Boolean, default: false },
     customer: {
       name: { type: String, required: true, trim: true },
       phone: { type: String, required: true, trim: true },
@@ -50,5 +61,6 @@ ProductSaleSchema.index({ staff_id: 1, createdAt: -1 });
 ProductSaleSchema.index({ status: 1, next_due_date: 1 });
 ProductSaleSchema.index({ pay_token: 1 }, { sparse: true });
 ProductSaleSchema.index({ 'customer.phone': 1 });
+ProductSaleSchema.index({ client_ref: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('ProductSale', ProductSaleSchema);

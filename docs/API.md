@@ -296,7 +296,7 @@ and number, date, amount, method (`cash` / `momo`), deposit or installment.
 
 ### 8.3 `GET /product-sales` *(products:read)*
 Products sold by DSRs (`from`, `to`, `page`, `limit`): sale number, product
-(`product_external_id`, `sku`), quantity, full or installment, total, paid,
+(`product_external_id`, `sku`), quantity, full or installment, `list_total` (before discount), `discount`, total, paid,
 balance, status, customer and DSR. Use it to reduce stock in your shop system.
 
 ### 8.5 `GET /staff` *(products:read)*

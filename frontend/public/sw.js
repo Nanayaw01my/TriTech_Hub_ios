@@ -63,7 +63,8 @@ self.addEventListener('fetch', (e) => {
           caches.open(CACHE).then((c) => c.put(request, clone));
           return res;
         })
-        .catch(() => caches.match('/'))
+        // Offline: this page as last seen, else the app shell.
+        .catch(() => caches.match(request).then((r) => r || caches.match('/')))
     );
     return;
   }

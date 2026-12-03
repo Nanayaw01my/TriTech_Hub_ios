@@ -53,6 +53,8 @@ const saleView = (s) => ({
   branch: s.branch, status: s.status, deposit: s.deposit, frequency: s.frequency, total_payments: s.total_payments,
   installment_amount: s.installment_amount, payments_made: s.payments_made, next_due_date: s.next_due_date,
   paid_total: s.paid_total, balance: s.balance, amount_due: P.amountDue(s), pay_url: payUrl(s), createdAt: s.createdAt,
+  list_total: s.list_total ?? s.total, discount: s.discount || 0, discount_reason: s.discount_reason || null,
+  sold_at: s.sold_at || s.createdAt, offline: !!s.offline, stock_short: !!s.stock_short, client_ref: s.client_ref || null,
 });
 
 // ── Admin ────────────────────────────────────────────────────────────────
@@ -158,7 +160,9 @@ const cancelSaleHandler = async (req, res) => {
 const myStock = async (req, res) => {
   try {
     const rows = await ProductStock.find({ staff_id: req.user._id, qty: { $gt: 0 } }).populate({ path: 'product_id' }).lean();
-    return res.json({ success: true, data: rows.filter((r) => r.product_id && r.product_id.active).map((r) => ({
+    const Settings = require('../models/Settings');
+    const pct = Number((await Settings.getSingleton()).product_discount_max_pct ?? 10);
+    return res.json({ success: true, discount_max_pct: pct, data: rows.filter((r) => r.product_id && r.product_id.active).map((r) => ({
       product_id: r.product_id._id, name: r.product_id.name, category: r.product_id.category, qty: r.qty,
       price: r.product_id.price, installment: r.product_id.installment?.enabled ? r.product_id.installment : null,
     })).sort((a, b) => a.name.localeCompare(b.name)) });
@@ -167,8 +171,11 @@ const myStock = async (req, res) => {
 const sell = async (req, res) => {
   try {
     const b = req.body || {};
-    const sale = await P.createSale({ staff: req.user, productId: b.product_id, qty: b.qty, mode: b.mode, frequency: b.frequency, customer: b.customer, deposit: b.deposit, note: b.note, paidNow: b.paid_now, method: b.method });
-    audit(req, { event: 'product_sold', sale_no: sale.sale_no, product: sale.product_name, qty: sale.qty, mode: sale.mode, total: sale.total });
+    const sale = await P.createSale({ staff: req.user, productId: b.product_id, qty: b.qty, mode: b.mode, frequency: b.frequency, customer: b.customer, deposit: b.deposit, note: b.note, paidNow: b.paid_now, method: b.method,
+      discount: b.discount, discountReason: b.discount_reason, clientRef: b.client_ref, soldAt: b.sold_at });
+    if (sale.$locals?.duplicate) return res.status(200).json({ success: true, duplicate: true, message: `Sale ${sale.sale_no} was already saved.`, data: saleView(sale) });
+    audit(req, { event: 'product_sold', sale_no: sale.sale_no, product: sale.product_name, qty: sale.qty, mode: sale.mode, total: sale.total,
+      ...(sale.discount ? { discount: sale.discount, list_total: sale.list_total } : {}), ...(sale.offline ? { offline: true, sold_at: sale.sold_at } : {}), ...(sale.stock_short ? { stock_short: true } : {}) });
     return res.status(201).json({ success: true, message: `Sale ${sale.sale_no} saved.`, data: saleView(sale) });
   } catch (e) { return fail(res, e, 'sell'); }
 };
@@ -179,7 +186,8 @@ const myRecordPayment = async (req, res) => {
     const sale = await ProductSale.findOne({ _id: req.params.id, staff_id: req.user._id }).select('_id').lean();
     if (!sale) throw new P.ProductError('Sale not found.', 404);
     const method = ['cash', 'momo'].includes(req.body?.method) ? req.body.method : 'cash';
-    const r = await P.applyPayment(req.params.id, { amount: req.body?.amount, method, by: req.user._id, note: 'Collected by DSR' });
+    const ref = /^[A-Za-z0-9_-]{8,64}$/.test(String(req.body?.client_ref || '')) ? `dsr-pay:${req.body.client_ref}` : null;
+    const r = await P.applyPayment(req.params.id, { amount: req.body?.amount, method, by: req.user._id, note: 'Collected by DSR', reference: ref, at: P.phoneTime(req.body?.paid_at) });
     audit(req, { event: 'product_payment_by_dsr', sale_id: req.params.id, amount: Number(req.body?.amount), method });
     return res.json({ success: true, message: r.duplicate ? 'Already recorded.' : 'Payment recorded. The customer gets an SMS receipt.', data: saleView(r.sale) });
   } catch (e) { return fail(res, e, 'myRecordPayment'); }
@@ -271,7 +279,28 @@ const payVerify = async (req, res) => {
   } catch (e) { return fail(res, e, 'payVerify'); }
 };
 
+/** GET / PUT /api/admin/product-settings: the most a DSR may take off a sale (%). */
+const getProductSettings = async (req, res) => {
+  const Settings = require('../models/Settings');
+  const s = await Settings.getSingleton();
+  return res.json({ success: true, data: { discount_max_pct: Number(s.product_discount_max_pct ?? 10) } });
+};
+const setProductSettings = async (req, res) => {
+  try {
+    const Settings = require('../models/Settings');
+    const pct = Number(req.body?.discount_max_pct);
+    if (!(pct >= 0 && pct <= 50)) throw new P.ProductError('Choose 0 to 50%.');
+    const s = await Settings.getSingleton();
+    const before = s.product_discount_max_pct;
+    s.product_discount_max_pct = Math.round(pct * 10) / 10;
+    await s.save();
+    audit(req, { event: 'product_discount_limit', from: before, to: s.product_discount_max_pct });
+    return res.json({ success: true, message: s.product_discount_max_pct > 0 ? `DSRs can now give up to ${s.product_discount_max_pct}% off.` : 'Discounts switched off.' });
+  } catch (e) { return fail(res, e, 'setProductSettings'); }
+};
+
 module.exports = {
+  getProductSettings, setProductSettings,
   listProducts, createProduct, updateProduct, listStock,
   dispatch: stockAction('dispatch'), returnStock: stockAction('return'), setStockCount: stockAction('set'),
   listSales, recordPayment, cancelSale: cancelSaleHandler,
