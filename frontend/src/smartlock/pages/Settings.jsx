@@ -5,10 +5,10 @@ import { sl, errMsg, useSL, dateTime, Card } from '../shared'
 const ACTION = {
   secret_key_viewed: 'Viewed a device key', special_code: 'Special code', code_voided: 'Voided a code', payment_edited: 'Edited a payment',
   payment_recorded: 'Payment + code', device_registered: 'Registered a device', device_updated: 'Edited a device', plan_updated: 'Changed a plan',
-  customer_created: 'Added a customer', customer_updated: 'Edited a customer', code_confirmed: 'Code confirmed entered',
+  customer_created: 'Added a customer', customer_deleted: 'Deleted a customer', customer_updated: 'Edited a customer', code_confirmed: 'Code confirmed entered',
   code_sms_sent: 'Code sent by SMS', code_sms_failed: 'Code SMS failed', technician_added: 'Made a technician', technician_removed: 'Removed a technician',
 }
-const SENSITIVE = new Set(['secret_key_viewed', 'special_code', 'code_voided', 'payment_edited', 'plan_updated', 'technician_added', 'technician_removed'])
+const SENSITIVE = new Set(['customer_deleted', 'secret_key_viewed', 'special_code', 'code_voided', 'payment_edited', 'plan_updated', 'technician_added', 'technician_removed'])
 
 export default function Settings() {
   const { me } = useSL()
@@ -61,7 +61,7 @@ export default function Settings() {
             {shown.map((l) => (
               <li key={l._id} className="py-2 text-sm">
                 <p><b className={SENSITIVE.has(l.action) ? 'text-red-700' : 'text-gray-900'}>{ACTION[l.action] || l.action}</b> · {l.user || 'System'}</p>
-                <p className="text-[11px] text-gray-500">{dateTime(l.created_at)}{l.details?.serial ? ` · ${l.details.serial}` : ''}{l.details?.type ? ` · ${l.details.type}${l.details.value ? ` ${l.details.value}` : ''}` : ''}{l.details?.reason ? ` · "${l.details.reason}"` : ''}{l.details?.amount ? ` · GHS ${l.details.amount}` : ''}{l.details?.name ? ` · ${l.details.name}` : ''}</p>
+                <p className="text-[11px] text-gray-500">{dateTime(l.created_at)}{l.details?.serial ? ` · ${l.details.serial}` : ''}{l.details?.type ? ` · ${l.details.type}${l.details.value ? ` ${l.details.value}` : ''}` : ''}{l.details?.reason ? ` · "${l.details.reason}"` : ''}{l.details?.amount ? ` · GHS ${l.details.amount}` : ''}{l.details?.name ? ` · ${l.details.name}` : ''}{Array.isArray(l.details?.serials) && l.details.serials.length ? ` · ${l.details.serials.join(', ')}` : ''}</p>
               </li>
             ))}
           </ul>

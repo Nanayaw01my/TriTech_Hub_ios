@@ -221,6 +221,37 @@ router.put('/customers/:id', async (req, res) => {
   } catch (e) { return fail(res, e, 'customer update'); }
 });
 
+/**
+ * DELETE /customers/:id (admin). A customer with devices is deleted only with
+ * confirm: "DELETE", and takes their devices, plans, payments and codes with
+ * them. A deleted device's key is gone for good: its controller can never get
+ * a code again unless it is set up as a new device. Kept in the audit log.
+ */
+router.delete('/customers/:id', adminOnly, async (req, res) => {
+  try {
+    const c = await loadCustomer(req, req.params.id);
+    const devices = await M.Device.find({ customer_id: c._id }).select('serial').lean();
+    const ids = devices.map((d) => d._id);
+    if (devices.length && String(req.body?.confirm || '').trim().toUpperCase() !== 'DELETE') {
+      const [payments, codes] = await Promise.all([M.Payment.countDocuments({ device_id: { $in: ids } }), M.Code.countDocuments({ device_id: { $in: ids } })]);
+      return res.status(409).json({ success: false, needs_confirm: true, message: `${c.name} has ${devices.length} device(s) (${devices.map((d) => d.serial).join(', ')}), ${payments} payment(s) and ${codes} code(s). Type DELETE to remove them all.`, data: { devices: devices.map((d) => d.serial), payments, codes } });
+    }
+    const counts = await S.runTx(async (session) => {
+      const o = { session };
+      const r = {
+        codes: (await M.Code.deleteMany({ device_id: { $in: ids } }, o)).deletedCount,
+        payments: (await M.Payment.deleteMany({ device_id: { $in: ids } }, o)).deletedCount,
+        plans: (await M.Plan.deleteMany({ device_id: { $in: ids } }, o)).deletedCount,
+        devices: (await M.Device.deleteMany({ _id: { $in: ids } }, o)).deletedCount,
+      };
+      await M.Customer.deleteOne({ _id: c._id }, o);
+      return r;
+    });
+    await audit(req, 'customer_deleted', 'customer', c._id, { name: c.name, phone: c.phone, serials: devices.map((d) => d.serial), deleted: counts });
+    return res.json({ success: true, message: devices.length ? `${c.name} and ${devices.length} device(s) deleted.` : `${c.name} deleted.` });
+  } catch (e) { return fail(res, e, 'customer delete'); }
+});
+
 // ── Devices ───────────────────────────────────────────────────────────────
 router.get('/devices', async (req, res) => {
   try {

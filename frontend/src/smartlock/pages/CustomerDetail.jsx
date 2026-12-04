@@ -1,13 +1,32 @@
 import React, { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { sl, useSL, ghs, ddmmyyyy, dateTime, METHOD_LABEL, TYPE_LABEL, PRODUCT_LABEL, Card, StatusBadge } from '../shared'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import toast from 'react-hot-toast'
+import { sl, errMsg, input, Btn, Modal, useSL, ghs, ddmmyyyy, dateTime, METHOD_LABEL, TYPE_LABEL, PRODUCT_LABEL, Card, StatusBadge } from '../shared'
 import { CustomerForm } from './Customers'
 
 export default function CustomerDetail() {
   const { id } = useParams()
-  const { base } = useSL()
+  const { base, me } = useSL()
+  const nav = useNavigate()
   const [d, setD] = useState(null)
   const [editing, setEditing] = useState(false)
+  const [delInfo, setDelInfo] = useState(null)
+  const [typed, setTyped] = useState('')
+  const [deleting, setDeleting] = useState(false)
+
+  // First ask; a customer with devices then needs DELETE typed in.
+  const remove = async (confirm) => {
+    if (!confirm && !window.confirm(`Delete ${d.customer.name} from SmartLock?`)) return
+    setDeleting(true)
+    try {
+      const r = await sl.del(`/customers/${id}`, confirm ? { confirm } : {})
+      toast.success(r.data?.message || 'Deleted.')
+      nav(`${base}/customers`)
+    } catch (e) {
+      if (e?.response?.data?.needs_confirm) { setTyped(''); setDelInfo(e.response.data) }
+      else toast.error(errMsg(e, 'Could not delete.'))
+    } finally { setDeleting(false) }
+  }
   const load = () => sl.get(`/customers/${id}`).then((r) => setD(r.data?.data)).catch(() => setD(false))
   useEffect(() => { load() }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
   if (d === null) return <p className="text-sm text-gray-500">Loading…</p>
@@ -69,6 +88,24 @@ export default function CustomerDetail() {
           </ul>
         )}
       </Card>
+      {me.admin && (
+        <Btn kind="light" className="w-full !text-red-600 !border-red-200" disabled={deleting} onClick={() => remove(null)}>Delete customer</Btn>
+      )}
+      {delInfo && (
+        <Modal title={`Delete ${c.name}?`} onClose={() => !deleting && setDelInfo(null)}>
+          <p className="text-sm text-gray-800">{delInfo.message}</p>
+          <p className="text-sm text-red-800 bg-red-50 rounded-xl p-3 mt-3 font-semibold">
+            This also deletes each device's secret key. Those controllers can never get a code again, unless they are set up again as new devices (new serial, new key in the firmware). It can't be undone.
+          </p>
+          <label className="block text-xs font-bold text-gray-700 mt-3">Type DELETE to confirm
+            <input className={`${input} mt-1`} value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="characters" />
+          </label>
+          <div className="grid grid-cols-2 gap-2 mt-4">
+            <Btn kind="light" onClick={() => setDelInfo(null)} disabled={deleting}>Cancel</Btn>
+            <Btn kind="danger" disabled={deleting || typed.trim().toUpperCase() !== 'DELETE'} onClick={() => remove('DELETE')}>{deleting ? 'Deleting…' : 'Delete everything'}</Btn>
+          </div>
+        </Modal>
+      )}
       {editing && <CustomerForm customer={c} onClose={() => setEditing(false)} onSaved={load} />}
     </div>
   )

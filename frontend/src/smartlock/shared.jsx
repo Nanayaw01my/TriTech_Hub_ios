@@ -8,6 +8,7 @@ export const sl = {
   get: (u, o) => api.get(`/smartlock${u}`, o),
   post: (u, b) => api.post(`/smartlock${u}`, b),
   put: (u, b) => api.put(`/smartlock${u}`, b),
+  del: (u, b) => api.delete(`/smartlock${u}`, { data: b }),
 }
 export const errMsg = (e, d = 'Something went wrong.') => e?.response?.data?.message || d
 
