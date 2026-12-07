@@ -38,9 +38,9 @@ export default function LegalLayout({ title, lastUpdated, children }) {
 }
 
 // Small helpers for consistent section styling
-export function Section({ heading, children }) {
+export function Section({ heading, children, id }) {
   return (
-    <section>
+    <section id={id} className="scroll-mt-6">
       <h2 className="text-base font-bold text-gray-900 mb-2">{heading}</h2>
       <div className="space-y-2">{children}</div>
     </section>

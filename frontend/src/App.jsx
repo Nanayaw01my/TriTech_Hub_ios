@@ -16,6 +16,7 @@ import Login from './pages/Login'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import Terms from './pages/Terms'
+import About from './pages/About'
 import PayNow from './pages/PayNow'
 import CookieNotice from './components/CookieNotice'
 import Refund from './pages/Refund'
@@ -100,7 +101,9 @@ function RoleRedirect() {
     )
   }
 
-  if (!isAuthenticated) return <Navigate to="/login" replace />
+  // Not signed in: the login page is the homepage (shown at "/" itself, so
+  // search engines index the site's main address).
+  if (!isAuthenticated) return <Login />
   if (userRole === 'superadmin' || userRole === 'admin') return <Navigate to="/admin/dashboard" replace />
   if (userRole === 'collector') return <Navigate to="/admin/overdue-accounts" replace />
   if (userRole === 'staff') return <Navigate to="/staff/dashboard" replace />
@@ -140,6 +143,7 @@ function AppRoutes() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/terms" element={<Terms />} />
+      <Route path="/about" element={<About />} />
       <Route path="/p/:token" element={<PayNow />} />
       <Route path="/ps/:token" element={<ProductPay />} />
       <Route path="/refunds" element={<Refund />} />

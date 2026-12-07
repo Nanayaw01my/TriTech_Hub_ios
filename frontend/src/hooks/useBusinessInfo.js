@@ -4,7 +4,7 @@ import api from '../api/axios'
 // Company details (name, phone, email, address, late fee) from Settings, for
 // public pages. Fetched once per page load and shared.
 const FALLBACK = {
-  business_name: 'Dan & Dor Solar Company Ltd.',
+  business_name: 'Dan & Dor Solar Company Limited',
   contact_email: 'support@dandorsolar.site',
   contact_phone: '',
   contact_address: '',

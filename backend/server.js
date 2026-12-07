@@ -13,6 +13,7 @@ if (process.env.SENTRY_DSN) {
 
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
 const helmet = require('helmet');
 const cors = require('cors');
 const morgan = require('morgan');
@@ -284,7 +285,14 @@ app.use('/api/smartlock', require('./smartlock/routes'));
 // ─── SERVE REACT FRONTEND ─────────────────────────────────────────────────────
 
 const frontendDist = path.join(__dirname, 'public');
-app.use(express.static(frontendDist));
+
+// ─── Search engines: robots.txt, sitemap.xml, per-page tags (utils/seo.js) ───
+const seo = require('./utils/seo');
+const startedAt = new Date();
+app.get('/robots.txt', (req, res) => res.type('text/plain').send(seo.robotsTxt()));
+app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(seo.sitemapXml(startedAt)));
+// index: false so "/" also goes through the page handler below (with its tags).
+app.use(express.static(frontendDist, { index: false }));
 
 // Committed public downloads (e.g. the Android lock-agent APK). Served from
 // this app's own domain so the enrollment QR can point at it. Must come before
@@ -312,9 +320,28 @@ app.use('/downloads', express.static(downloadsPath, {
   },
 }));
 
-// Any non-API route serves index.html so React Router handles it
-app.get(/^(?!\/api).*$/, (req, res) => {
-  res.sendFile(path.join(frontendDist, 'index.html'));
+// Any non-API route serves index.html so React Router handles it, with that
+// page's title, description, canonical URL and structured data filled in.
+let indexHtml = null;
+let seoSettings = { at: 0, value: {} };
+const settingsForSeo = async () => {
+  if (Date.now() - seoSettings.at < 5 * 60 * 1000) return seoSettings.value;
+  try {
+    // Never hold a page up for long if the database is slow.
+    const s = await Promise.race([require('./models/Settings').getSingleton(), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 2000))]);
+    seoSettings = { at: Date.now(), value: { contact_phone: s.contact_phone, contact_email: s.contact_email, contact_address: s.contact_address, logo_url: s.logo_url } };
+  } catch { seoSettings.at = Date.now(); }
+  return seoSettings.value;
+};
+app.get(/^(?!\/api).*$/, async (req, res) => {
+  try {
+    if (indexHtml === null) indexHtml = fs.readFileSync(path.join(frontendDist, 'index.html'), 'utf8');
+    const html = seo.applySeo(indexHtml, req.path, await settingsForSeo());
+    res.set('Cache-Control', 'no-cache');
+    return res.type('html').send(html);
+  } catch (e) {
+    return res.sendFile(path.join(frontendDist, 'index.html'));
+  }
 });
 
 // ─── GLOBAL ERROR HANDLER ─────────────────────────────────────────────────────

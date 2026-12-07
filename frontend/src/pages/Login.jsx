@@ -183,8 +183,8 @@ export default function Login() {
             style={{ background: 'repeating-linear-gradient(90deg, rgba(15,23,42,.6) 0 38px, rgba(30,58,138,.55) 38px 40px)' }} />
           <div className="absolute left-6 bottom-[72px] right-6 text-white">
             <img src={logo} alt="Dan & Dor Solar Company Limited" className="w-16 h-16 object-contain rounded-2xl bg-white p-1 mb-3 shadow-lg" />
-            <h1 className="text-[28px] leading-[1.1] font-black">Power your day.<br />Pay your way.</h1>
-            <p className="text-sm text-white/85 mt-1.5">Dan &amp; Dor Solar Company Limited</p>
+            <p className="text-[28px] leading-[1.1] font-black">Power your day.<br />Pay your way.</p>
+            <h1 className="text-sm text-white/85 mt-1.5 font-normal">Dan &amp; Dor Solar Company Limited</h1>
           </div>
         </div>
 
@@ -285,6 +285,14 @@ export default function Login() {
         </div>
 
         <div className="bg-gray-900 px-4 pb-6 pt-2">
+          <section className="pt-6 text-center text-white/80 text-sm leading-relaxed">
+            <h2 className="text-white font-bold text-base">About Dan &amp; Dor Solar Company Limited</h2>
+            <p className="mt-2">
+              Based in Bogoso, Western Region, Ghana. Solar energy products and installations, electrical equipment,
+              CCTV security, Starlink and networking, IT services and software, computers, smartphones and phone installment plans.
+            </p>
+            <Link to="/about" className="inline-block mt-3 font-semibold text-orange-300 hover:text-orange-200">About us &amp; our leadership →</Link>
+          </section>
           <PublicFooter dark />
         </div>
       </div>
