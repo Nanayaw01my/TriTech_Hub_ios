@@ -95,6 +95,15 @@ async function noteBackOnline(device) {
   if (!device?.agent?.silent_alert_at) return;
   const since = device.agent.last_heartbeat;
   device.agent.silent_alert_at = null;
+  // A phone coming back sends several check-ins at once. Only the one that
+  // clears the flag in the database texts; the others see it already cleared.
+  if (device._id) {
+    const claimed = await Device.updateOne(
+      { _id: device._id, 'agent.silent_alert_at': { $ne: null } },
+      { $set: { 'agent.silent_alert_at': null } },
+    ).catch(() => null);
+    if (!claimed || claimed.modifiedCount !== 1) return;
+  }
   try {
     const d = await describe(device);
     await sendCompanyAlert(
@@ -128,6 +137,15 @@ async function handleDeviceEvent(device, type, detail, at) {
     return false;
   }
   device.agent.last_tamper = { type: t, at: time, detail: String(detail || '').slice(0, 200) };
+  // Several copies of the same event can arrive at once: only the first texts.
+  if (device._id) {
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    const claimed = await Device.updateOne(
+      { _id: device._id, $or: [{ 'agent.last_tamper.type': { $ne: t } }, { 'agent.last_tamper.at': { $lt: hourAgo } }, { 'agent.last_tamper.at': null }] },
+      { $set: { 'agent.last_tamper': device.agent.last_tamper } },
+    ).catch(() => null);
+    if (!claimed || claimed.modifiedCount !== 1) return false;
+  }
   const d = await describe(device);
   const map = mapLink(device.agent.location);
   await sendCompanyAlert(
@@ -176,6 +194,14 @@ async function noteStatus(device, status) {
   if (device.kind !== 'staff') return false;
   if (device.agent.sim_alert_at && Date.now() - new Date(device.agent.sim_alert_at).getTime() < 30 * 60 * 1000) return false;
   device.agent.sim_alert_at = now;
+  // Two check-ins at once report the same change: only the first texts.
+  if (device._id) {
+    const claimed = await Device.updateOne(
+      { _id: device._id, 'agent.sim_key': prev },
+      { $set: { 'agent.sim_key': key, 'agent.sim_alert_at': now } },
+    ).catch(() => null);
+    if (!claimed || claimed.modifiedCount !== 1) return false;
+  }
   const d = await describe(device);
   const what = !key ? 'SIM card REMOVED' : !prev ? 'SIM card put in' : 'SIM card CHANGED';
   const map = mapLink(device.agent.location);
