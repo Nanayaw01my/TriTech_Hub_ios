@@ -178,6 +178,9 @@ async function noteStatus(device, status) {
     charging: typeof status.charging === 'boolean' ? status.charging : null,
     network: status.network ? String(status.network).slice(0, 20) : null,
     sales_app: status.sales_app !== undefined ? String(status.sales_app || '').slice(0, 40) : null,
+    // The offline lock time the phone itself holds (app 1.147+; null = not reported).
+    phone_paid_until: Number.isFinite(Number(status.paid_until)) && status.paid_until !== null && status.paid_until !== undefined
+      ? (Number(status.paid_until) > 0 ? new Date(Number(status.paid_until)) : new Date(0)) : null,
     apps_hidden: Number.isFinite(Number(status.apps_hidden)) && status.apps_hidden !== null && status.apps_hidden !== undefined ? Number(status.apps_hidden) : null,
     sims,
     at: new Date(),

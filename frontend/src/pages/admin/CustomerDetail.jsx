@@ -491,6 +491,7 @@ export default function AdminCustomerDetail() {
               )}
             </div>
             <PhoneScreenRow agent={device.agent} deviceId={device._id} onChanged={fetchCustomer} />
+            <OfflineLockRow agent={device.agent} plan={plan} />
             {!isCollector && plan && ['active', 'defaulted', 'approved', 'pending'].includes(plan.status) && device.agent?.enrolled &&
               (!device.agent?.last_heartbeat || Date.now() - new Date(device.agent.last_heartbeat).getTime() > 2 * 24 * 60 * 60 * 1000) && (
               <p className="text-xs text-blue-900 bg-blue-50 rounded-xl px-3 py-2 mt-1">
@@ -1264,6 +1265,59 @@ function PhoneScreenRow({ agent, deviceId, onChanged }) {
         </p>
       )}
     </>
+  )
+}
+
+/**
+ * When the phone locks itself with no internet: the time the server set (the
+ * next due date, or 7 days after a manual unlock), and whether the phone
+ * itself has that time saved (it reports it on each check-in, app 1.147+).
+ */
+function OfflineLockRow({ agent, plan }) {
+  if (!agent?.enrolled) return null
+  const fmt = (d) => format(new Date(d), 'dd MMM yyyy, HH:mm')
+  const server = agent.paid_until ? new Date(agent.paid_until) : null
+  const st = agent.status || {}
+  const phoneVal = st.phone_paid_until ? new Date(st.phone_paid_until) : null
+  const released = ['released', 'release_pending'].includes(agent.desired_lock_state)
+  const deadman = agent.last_heartbeat ? new Date(new Date(agent.last_heartbeat).getTime() + 7 * 24 * 60 * 60 * 1000) : null
+  const due = plan?.next_due_date ? new Date(plan.next_due_date) : null
+  // Later than the due date by more than half a day: a manual unlock's 7-day window.
+  const manual = server && due && server.getTime() - due.getTime() > 12 * 60 * 60 * 1000
+  const passed = server && server.getTime() < Date.now()
+  const locked = agent.applied_state === 'locked'
+
+  let phoneLine = null
+  if (!released && server) {
+    if (!phoneVal) {
+      phoneLine = <p className="text-[11px] text-gray-500">The phone hasn't reported its saved time yet (it does from lock app 1.147, which it installs by itself).</p>
+    } else if (phoneVal.getTime() === 0) {
+      phoneLine = <p className="text-[11px] text-red-700">⚠ At its last check-in ({ago(st.at)}) the phone had <strong>no lock time saved</strong>, so it can't lock itself offline. It gets this one at its next check-in, which needs internet.</p>
+    } else if (Math.abs(phoneVal.getTime() - server.getTime()) < 60 * 1000) {
+      phoneLine = <p className="text-[11px] text-green-700">✓ The phone has this time saved (checked {ago(st.at)}).</p>
+    } else {
+      phoneLine = <p className="text-[11px] text-amber-700">At its last check-in ({ago(st.at)}) the phone had <strong>{fmt(phoneVal)}</strong>. It gets the time above at its next check-in, which needs internet.</p>
+    }
+  }
+
+  return (
+    <div className="pt-1">
+      <div className="flex justify-between items-start gap-3">
+        <span className="text-gray-500">Locks itself offline</span>
+        <span className="text-xs font-semibold text-gray-800 text-right">
+          {released ? 'Never (released to the customer)' : server ? fmt(server) : 'No time set'}
+          {!released && server && passed && !locked && <span className="block text-[11px] font-normal text-red-600">Time has passed: the phone should lock as soon as it notices.</span>}
+          {!released && !server && <span className="block text-[11px] font-normal text-gray-500">Set when the plan is activated or a payment comes in.</span>}
+        </span>
+      </div>
+      {!released && manual && (
+        <p className="text-[11px] text-gray-500">Later than the due date ({fmt(due)}) because the phone was <strong>unlocked by hand</strong>: that gives 7 days.</p>
+      )}
+      {phoneLine}
+      {!released && server && deadman && (
+        <p className="text-[11px] text-gray-500">Also locks if it stays without internet until {fmt(deadman)} (7 days after its last check-in).</p>
+      )}
+    </div>
   )
 }
 

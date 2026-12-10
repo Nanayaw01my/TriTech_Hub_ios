@@ -110,6 +110,8 @@ const DeviceSchema = new mongoose.Schema(
         network: { type: String, default: null },
         // Staff phones: the sales app's installed version ('' = not installed).
         sales_app: { type: String, default: null },
+        // The offline lock time the phone holds (epoch 0 = none), app 1.147+.
+        phone_paid_until: { type: Date, default: null },
         // Allowed-apps rule on the phone: how many apps it has hidden (-1 = rule off).
         apps_hidden: { type: Number, default: null },
         sims: [{ _id: false, slot: Number, carrier: String, number: String, iccid_tail: String }],

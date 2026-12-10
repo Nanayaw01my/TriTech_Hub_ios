@@ -42,6 +42,11 @@ object DeviceStatus {
                 pendingAppsKey = key
             }
         }
+        // The offline lock time this phone holds (0 = none), and when it last reached the server.
+        runCatching {
+            o.put("paid_until", Prefs.paidUntil(c))
+            o.put("deadman_days", Prefs.deadmanDays(c))
+        }
         runCatching {
             val bm = c.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
             o.put("battery", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
