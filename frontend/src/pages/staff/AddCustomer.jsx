@@ -9,6 +9,8 @@ import toast from 'react-hot-toast'
 import { addDays, addWeeks, format } from 'date-fns'
 import { displayEmail } from '../../utils/customerEmail'
 import { analysePhoto, photoIssues, issueKey, loadFaceApi } from '../../utils/photoChecks'
+import { saveDraft, loadDraft, clearDraft } from '../../utils/formDraft'
+import { useAuth } from '../../context/AuthContext'
 
 const PAYSTACK_PUBLIC_KEY = import.meta.env.VITE_PAYSTACK_PUBLIC_KEY || ''
 
@@ -85,6 +87,15 @@ export default function StaffAddCustomer() {
   const [availableDevices, setAvailableDevices] = useState([])
   const [devicesLoading, setDevicesLoading] = useState(false)
   const [enrolledStock, setEnrolledStock] = useState([])
+  // The phone lists couldn't be loaded (no internet / server busy): show Refresh.
+  const [phonesError, setPhonesError] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [lastTry, setLastTry] = useState(null) // last Refresh that still found no connection
+  // An unfinished registration restored from this phone.
+  const [restoredAt, setRestoredAt] = useState(null)
+  const { user } = useAuth()
+  const draftKey = `add-customer:${user?._id || 'me'}`
+  const draftReady = useRef(false) // don't save until the old draft was checked
   // One id per registration attempt, re-sent on retries (see client_ref).
   const saleRefRef = useRef(
     (window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`).replace(/[^A-Za-z0-9-]/g, '')
@@ -138,18 +149,37 @@ export default function StaffAddCustomer() {
   }
   const confirmIssue = (issue) => setConfirmedIssues((list) => list.includes(issueKey(issue)) ? list : [...list, issueKey(issue)])
 
+  // The phone lists from the server. null = couldn't load (no internet).
+  const fetchPhones = () => Promise.all([
+    api.get('/staff/devices').then(res => res.data?.data?.devices || res.data?.devices || []).catch(() => null),
+    api.get('/staff/enrolled-stock').then(res => (res.data?.data || res.data)?.devices || []).catch(() => null),
+  ])
+
   useEffect(() => {
     setDevicesLoading(true)
-    Promise.all([
-      api.get('/staff/devices').then(res => res.data?.data?.devices || res.data?.devices || []).catch(() => []),
-      api.get('/staff/enrolled-stock').then(res => (res.data?.data || res.data)?.devices || []).catch(() => []),
-    ])
-      .then(async ([cat, stock]) => {
+    Promise.all([fetchPhones(), editMode ? null : loadDraft(draftKey)])
+      .then(async ([[catRaw, stockRaw], draft]) => {
+        setPhonesError(catRaw === null || stockRaw === null)
+        const cat = catRaw || []
+        const stock = stockRaw || []
         setAvailableDevices(cat)
         if (!editMode) {
           setEnrolledStock(stock)
-          // Default to stock if any enrolled phones exist, else manual.
-          setSellMode(stock.length > 0 ? 'stock' : 'manual')
+          const f = draft?.form
+          if (f && (f.full_name || f.phone || f.ghana_card_id || PHOTO_FIELDS.some((k) => f[k]))) {
+            // Put back the registration that wasn't finished (passwords are never kept).
+            setForm({ ...initForm, ...f, password: '', confirm_password: '' })
+            setStep(draft.step || 1)
+            setSellMode(draft.sellMode || (stock.length > 0 ? 'stock' : 'manual'))
+            if (draft.saleRef) saleRefRef.current = draft.saleRef
+            for (const k of PHOTO_FIELDS) if (f[k] && String(f[k]).startsWith('data:image')) capturePhoto(k, f[k])
+            setConfirmedIssues(draft.confirmedIssues || [])
+            setRestoredAt(draft.saved_at || Date.now())
+          } else {
+            // Default to stock if any enrolled phones exist (or the list didn't load), else manual.
+            setSellMode(stock.length > 0 || stockRaw === null ? 'stock' : 'manual')
+          }
+          draftReady.current = true
           return
         }
         // Edit mode: load the sale and fill the form with what was submitted.
@@ -198,6 +228,54 @@ export default function StaffAddCustomer() {
   }, [editId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (key, value) => setForm(f => ({ ...f, [key]: value }))
+
+  // Keep the unfinished registration on this phone as the DSR goes (new sales).
+  useEffect(() => {
+    if (editMode || !draftReady.current) return undefined
+    const t = setTimeout(() => {
+      const { password, confirm_password, ...rest } = form // never store passwords
+      saveDraft(draftKey, { form: rest, step, sellMode, saleRef: saleRefRef.current, confirmedIssues })
+    }, 700)
+    return () => clearTimeout(t)
+  }, [form, step, sellMode, confirmedIssues]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Refresh: load the phone lists again. Nothing typed or photographed is touched.
+  const refresh = async () => {
+    setRefreshing(true)
+    try {
+      const [cat, stock] = await fetchPhones()
+      if (cat === null && stock === null) {
+        // Said in the yellow box, not a pop-up: a pop-up would cover the Refresh button.
+        setPhonesError(true)
+        setLastTry(new Date())
+        return
+      }
+      setLastTry(null)
+      setPhonesError(cat === null || stock === null)
+      if (cat) setAvailableDevices(cat)
+      if (stock) {
+        setEnrolledStock((old) => {
+          // Keep the phone already picked, even if it's no longer in the list
+          // (the server checks it again when the sale is sent).
+          const picked = form.device_id && !stock.some((d) => d._id === form.device_id) && old.find((d) => d._id === form.device_id)
+          if (picked && !editMode) toast(`The phone you picked (${picked.model}) is no longer in your stock list. Check with the office before registering.`, { duration: 8000 })
+          return picked ? [picked, ...stock] : stock
+        })
+        if (!editMode && sellMode === 'manual' && !form.device_id && stock.length > 0 && enrolledStock.length === 0) setSellMode('stock')
+      }
+      toast.success('Updated. Everything you entered is still here.', { duration: 2500 })
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  // Throw the unfinished registration away and begin a new one.
+  const startOver = () => {
+    if (!window.confirm('Clear this registration and start a new one? Everything entered so far will be removed.')) return
+    clearDraft(draftKey)
+    setForm(initForm); setStep(1); setErrors({}); setPhotoResults({}); setConfirmedIssues([]); setRestoredAt(null)
+    saleRefRef.current = (window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`).replace(/[^A-Za-z0-9-]/g, '')
+  }
   const districts = form.region ? (GHANA_REGIONS[form.region] || []) : []
 
   // Payment preview calculations
@@ -357,6 +435,8 @@ export default function StaffAddCustomer() {
     try {
       // Photos make this a big upload: give a slow network up to 2 minutes.
       const res = await api.post('/staff/customers', buildPayload(paystackRef), { timeout: 120000 })
+      await clearDraft(draftKey)
+      draftReady.current = false
       toast.success('Sale registered! Waiting for admin approval — then collect the deposit via Paystack.', { duration: 6000 })
       const customerId = res.data?.data?.customer?._id || res.data?.customer?._id
       navigate(`/staff/customers/${customerId}`)
@@ -465,11 +545,34 @@ export default function StaffAddCustomer() {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
         </button>
-        <div>
+        <div className="flex-1 min-w-0">
           <h1 className="text-xl font-black text-gray-900">{editMode ? 'Correct Sale' : 'Register Customer'}</h1>
           <p className="text-xs text-gray-500">Step {step} of 4: {STEPS[step - 1]}</p>
         </div>
+        <button type="button" onClick={refresh} disabled={refreshing}
+          title="Reload the phone list. Nothing you entered is removed."
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 disabled:opacity-60">
+          <svg className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          {refreshing ? 'Refreshing…' : 'Refresh'}
+        </button>
       </div>
+
+      {phonesError && (
+        <div className="mb-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+          <p className="font-semibold">Couldn't reach the office system (weak or no internet).</p>
+          <p className="mt-0.5">Keep filling in the form: everything is saved on this phone. Tap <strong>Refresh</strong> when the network is back to load your phones.</p>
+          {lastTry && <p className="mt-1 text-xs font-semibold">Tried again at {format(lastTry, 'HH:mm:ss')}: still no connection.</p>}
+        </div>
+      )}
+
+      {!editMode && restoredAt && (
+        <div className="mb-4 p-3 rounded-2xl bg-blue-50 border border-blue-200 text-sm text-blue-900 flex items-start justify-between gap-3">
+          <p>We brought back the registration you hadn't finished ({format(new Date(restoredAt), 'dd MMM, HH:mm')}). Passwords are not kept: type them again.</p>
+          <button type="button" onClick={startOver} className="shrink-0 font-bold text-blue-700 underline">Start over</button>
+        </div>
+      )}
 
       {editMode && reviewNote && (
         <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-2xl text-sm text-red-800">
@@ -925,7 +1028,13 @@ export default function StaffAddCustomer() {
                 {sellMode === 'stock' ? (
                   <>
                     <FormField label="Pick enrolled phone" required error={errors.device_model}>
-                      {enrolledStock.length === 0 ? (
+                      {enrolledStock.length === 0 && phonesError ? (
+                        <div className="px-4 py-3 border-2 border-amber-200 bg-amber-50 rounded-2xl text-sm text-amber-800 font-medium">
+                          Couldn't load your phones (no internet).{' '}
+                          <button type="button" onClick={refresh} disabled={refreshing} className="font-bold underline">{refreshing ? 'Refreshing…' : 'Refresh'}</button>
+                          {' '}when the network is back. Nothing you entered will be lost.
+                        </div>
+                      ) : enrolledStock.length === 0 ? (
                         <div className="px-4 py-3 border-2 border-orange-200 bg-orange-50 rounded-2xl text-sm text-orange-700 font-medium">
                           No phones have been given to you yet. Ask the admin to assign phones to you (Enroll Stock → Give phones to DSR).
                         </div>
@@ -956,6 +1065,12 @@ export default function StaffAddCustomer() {
                     {devicesLoading ? (
                       <div className="flex items-center gap-2 px-4 py-3 border-2 border-gray-200 rounded-2xl text-sm text-gray-400">
                         <LoadingSpinner size="sm" /> Loading available devices...
+                      </div>
+                    ) : availableDevices.length === 0 && phonesError ? (
+                      <div className="px-4 py-3 border-2 border-amber-200 bg-amber-50 rounded-2xl text-sm text-amber-800 font-medium">
+                        Couldn't load the phone models (no internet).{' '}
+                        <button type="button" onClick={refresh} disabled={refreshing} className="font-bold underline">{refreshing ? 'Refreshing…' : 'Refresh'}</button>
+                        {' '}when the network is back. Nothing you entered will be lost.
                       </div>
                     ) : availableDevices.length === 0 ? (
                       <div className="px-4 py-3 border-2 border-orange-200 bg-orange-50 rounded-2xl text-sm text-orange-700 font-medium">
