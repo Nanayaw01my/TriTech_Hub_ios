@@ -9,6 +9,7 @@ import StatusBadge from '../../components/StatusBadge'
 import { format } from 'date-fns'
 import toast from 'react-hot-toast'
 import ConfirmModal from '../../components/ConfirmModal'
+import ContactsExportModal from '../../components/ContactsExportModal'
 
 export default function AdminCustomers() {
   const navigate = useNavigate()
@@ -22,6 +23,8 @@ export default function AdminCustomers() {
   const [totalPages, setTotalPages] = useState(1)
   const [total, setTotal] = useState(0)
   const PER_PAGE = 20
+  const [contactsOpen, setContactsOpen] = useState(false)
+  const isAdmin = ['admin', 'superadmin'].includes(me?.role)
   const [toDelete, setToDelete] = useState(null) // customer awaiting delete confirmation
   const [deleting, setDeleting] = useState(false)
 
@@ -97,6 +100,7 @@ export default function AdminCustomers() {
             <h1 className="text-gray-900 text-2xl font-black">Customers</h1>
             <p className="text-gray-600 text-sm mt-1">{total} registered</p>
           </div>
+          <div className="flex items-start">
           <button
             onClick={handleExportCSV}
             className="flex items-center gap-1.5 px-3 py-2 bg-orange-50 border border-orange-200 text-orange-600 text-xs font-semibold rounded-xl active:scale-95 transition-all"
@@ -106,6 +110,13 @@ export default function AdminCustomers() {
             </svg>
             Export
           </button>
+          {isAdmin && (
+            <button onClick={() => setContactsOpen(true)}
+              className="ml-2 flex items-center gap-1.5 px-3 py-2 bg-white border border-gray-200 text-gray-700 text-xs font-semibold rounded-xl active:scale-95 transition-all">
+              📇 Contacts
+            </button>
+          )}
+          </div>
         </div>
       </div>
 
@@ -117,6 +128,7 @@ export default function AdminCustomers() {
           <h1 className="text-2xl font-black text-gray-900">Customers</h1>
           <p className="text-sm text-gray-500 mt-0.5">{total} total customers</p>
         </div>
+        <div className="flex items-center">
         <button
           onClick={handleExportCSV}
           className="flex items-center gap-2 px-4 py-2.5 bg-orange-50 border border-orange-200 text-orange-600 font-semibold text-sm rounded-xl
@@ -127,6 +139,13 @@ export default function AdminCustomers() {
           </svg>
           Export CSV
         </button>
+        {isAdmin && (
+          <button onClick={() => setContactsOpen(true)}
+            className="ml-2 flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 font-semibold text-sm rounded-xl hover:bg-gray-50 active:scale-95 transition-all">
+            📇 Download contacts
+          </button>
+        )}
+        </div>
       </div>
 
       {/* Filters */}
@@ -286,6 +305,7 @@ export default function AdminCustomers() {
         </>
       )}
       </div>{/* end max-w-6xl */}
+      {contactsOpen && <ContactsExportModal onClose={() => setContactsOpen(false)} />}
       <ConfirmModal
         isOpen={!!toDelete}
         onClose={() => !deleting && setToDelete(null)}

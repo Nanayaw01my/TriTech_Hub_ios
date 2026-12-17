@@ -21,6 +21,7 @@ const ACTION_TYPES = [
   'password_reset',
   'installment_completed',
   'installment_defaulted',
+  'contacts_exported',
 ]
 
 const ACTION_COLORS = {
@@ -38,6 +39,7 @@ const ACTION_COLORS = {
   device_updated: 'text-purple-600 bg-purple-50',
   device_deleted: 'text-red-600 bg-red-50',
   password_reset: 'text-orange-600 bg-orange-50',
+  contacts_exported: 'text-red-600 bg-red-50',
   installment_completed: 'text-orange-500 bg-orange-50',
   installment_defaulted: 'text-red-600 bg-red-50',
 }

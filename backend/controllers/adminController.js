@@ -3133,6 +3133,38 @@ const exportTransactions = async (req, res) => {
 
 // ─── EXPORT CUSTOMERS CSV ────────────────────────────────────────────────────
 
+/**
+ * GET /api/admin/contacts/export?format=vcf|csv&who=all|customers|guarantors
+ * Customer and guarantor phone contacts (admins only), from phone and product
+ * sales. Recorded in the audit log.
+ */
+const exportContacts = async (req, res) => {
+  try {
+    const { buildContacts, toCsv, toVcf } = require('../utils/contactsExport');
+    const format = req.query.format === 'csv' ? 'csv' : 'vcf';
+    const who = ['customers', 'guarantors'].includes(req.query.who) ? req.query.who : 'all';
+    const ProductSale = require('../models/ProductSale');
+    const [customers, plans, productSales] = await Promise.all([
+      Customer.find({ deleted_at: null }).select('full_name phone guarantor user_id created_by')
+        .populate({ path: 'user_id', select: 'account_number' }).populate({ path: 'created_by', select: 'name' }).lean(),
+      InstallmentPlan.find({}).select('customer_id status createdAt').lean(),
+      ProductSale.find({ status: { $ne: 'cancelled' } }).select('sale_no customer product_name status staff_id')
+        .populate({ path: 'staff_id', select: 'name' }).lean(),
+    ]);
+    const contacts = buildContacts({ customers, plans, productSales }, who);
+    await AuditLog.create({ user_id: req.user._id, action: 'contacts_exported', ip_address: req.ip, details: { format, who, count: contacts.length } }).catch(() => {});
+    const day = new Date().toISOString().slice(0, 10);
+    const name = `dan-dor-${who === 'all' ? 'contacts' : who}-${day}.${format}`;
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.setHeader('X-Contact-Count', String(contacts.length));
+    if (format === 'csv') return res.type('text/csv; charset=utf-8').send(toCsv(contacts));
+    return res.type('text/vcard; charset=utf-8').send(toVcf(contacts));
+  } catch (error) {
+    logger.error('exportContacts error: %s', error.message);
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+};
+
 const exportCustomers = async (req, res) => {
   try {
     const customers = await Customer.find({ deleted_at: null })
@@ -3937,6 +3969,7 @@ module.exports = {
   getCustomerDetail,
   downloadCustomerFile,
   updateCustomer,
+  exportContacts,
   deleteCustomer,
   getStaff,
   addStaff,

@@ -125,6 +125,7 @@ router.get('/overdue-accounts', getOverdueAccounts);
 // ─── CUSTOMERS ────────────────────────────────────────────────────────────────
 router.get('/customers', getCustomers);
 router.get('/customers/export', exportCustomers);
+router.get('/contacts/export', require('../controllers/adminController').exportContacts);
 router.get('/customers/:id', getCustomerDetail);
 router.put(
   '/customers/:id',

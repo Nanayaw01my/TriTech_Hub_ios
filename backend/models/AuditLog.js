@@ -45,6 +45,7 @@ const AuditLogSchema = new mongoose.Schema(
         'sale_refunded',
         'staff_phone_wipe',
         'staff_phone_updated',
+        'contacts_exported',
       ],
       required: true,
     },
