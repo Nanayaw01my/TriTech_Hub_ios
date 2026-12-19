@@ -118,6 +118,15 @@ router.use(authenticate, (req, res, next) => {
   return res.status(403).json({ success: false, message: 'You do not have permission to do this.' });
 });
 
+// ─── JOIN-LINK APPLICATIONS (DSR / staff) ────────────────────────────────────
+{
+  const sa = require('../controllers/staffApplicationController');
+  router.get('/staff-applications', sa.listApplications);
+  router.put('/staff-applications/settings', sa.setApplicationsOpen);
+  router.post('/staff-applications/:id/approve', sa.approveApplication);
+  router.post('/staff-applications/:id/reject', sa.rejectApplication);
+}
+
 // ─── DASHBOARD ───────────────────────────────────────────────────────────────
 router.get('/dashboard', getDashboard);
 router.get('/overdue-accounts', getOverdueAccounts);

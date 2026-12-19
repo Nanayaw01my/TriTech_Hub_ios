@@ -3,6 +3,7 @@ import api from '../../api/axios'
 import LoadingSpinner from '../../components/LoadingSpinner'
 import ConfirmModal from '../../components/ConfirmModal'
 import CameraCapture from '../../components/CameraCapture'
+import StaffApplications from './StaffApplications'
 import toast from 'react-hot-toast'
 
 const PERIODS = [
@@ -12,7 +13,8 @@ const PERIODS = [
 ]
 
 export default function AdminStaff() {
-  const [tab, setTab] = useState('team')
+  const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).get('tab') === 'applications' ? 'applications' : 'team'))
+  const [waitingApps, setWaitingApps] = useState(0)
   const [staff, setStaff] = useState([])
   const [loading, setLoading] = useState(true)
   const [showAddModal, setShowAddModal] = useState(false)
@@ -59,6 +61,12 @@ export default function AdminStaff() {
   }, [period])
 
   useEffect(() => { fetchStaff() }, [fetchStaff])
+  const fetchWaiting = useCallback(() => {
+    api.get('/admin/staff-applications?status=pending')
+      .then(({ data }) => setWaitingApps(data?.data?.counts?.pending || 0))
+      .catch(() => {})
+  }, [])
+  useEffect(() => { fetchWaiting() }, [fetchWaiting])
   useEffect(() => { if (tab === 'commission') fetchSales() }, [tab, fetchSales])
 
   const validateForm = () => {
@@ -178,7 +186,7 @@ export default function AdminStaff() {
 
       {/* Tabs */}
       <div className="flex gap-1 bg-gray-100 p-1 rounded-2xl mb-5">
-        {[{ id: 'team', label: 'Team' }, { id: 'commission', label: 'Sales & Commission' }].map(t => (
+        {[{ id: 'team', label: 'Team' }, { id: 'applications', label: 'Applications', badge: waitingApps }, { id: 'commission', label: 'Sales & Commission' }].map(t => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
@@ -186,9 +194,17 @@ export default function AdminStaff() {
               ${tab === t.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
           >
             {t.label}
+            {t.badge > 0 && (
+              <span className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold align-middle">{t.badge}</span>
+            )}
           </button>
         ))}
       </div>
+
+      {/* ── APPLICATIONS TAB (people who used the join link) ── */}
+      {tab === 'applications' && (
+        <StaffApplications onChanged={() => { fetchWaiting(); fetchStaff() }} />
+      )}
 
       {/* ── TEAM TAB ── */}
       {tab === 'team' && (

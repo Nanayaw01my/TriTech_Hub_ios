@@ -57,6 +57,14 @@ const PAGES = {
   '/cookies': { title: 'Cookie Policy | Dan & Dor Solar Company Limited', description: 'How the Dan & Dor Solar Company Limited website uses cookies.', type: 'WebPage' },
   '/data-deletion': { title: 'Delete Your Data | Dan & Dor Solar Company Limited', description: 'How to ask Dan & Dor Solar Company Limited to delete your personal data.', type: 'WebPage' },
 };
+// Pages shared as links (WhatsApp etc.) that should show a proper preview but
+// stay out of Google.
+const SHARE_ONLY = {
+  '/join': {
+    title: 'Join Dan & Dor Solar as a DSR | Dan & Dor Solar Company Limited',
+    description: 'Apply to work with Dan & Dor Solar Company Limited as a DSR (sales representative). Fill in your details; we will text you when your application is reviewed.',
+  },
+};
 // The same login screen as the homepage: points Google at "/".
 const ALIASES = { '/login': '/' };
 // Never indexed: accounts, payment links, password pages.
@@ -160,6 +168,20 @@ function structuredData(key, page, settings = {}) {
 function seoHead(pathname, settings = {}) {
   const site = SITE();
   const { key, page, indexable } = resolvePage(pathname);
+  const share = SHARE_ONLY[key];
+  if (!indexable && share) {
+    return [
+      `<title>${esc(share.title)}</title>`,
+      `<meta name="description" content="${esc(share.description)}" />`,
+      '<meta name="robots" content="noindex, follow" />',
+      '<meta property="og:type" content="website" />',
+      `<meta property="og:site_name" content="${esc(COMPANY.name)}" />`,
+      `<meta property="og:title" content="${esc(share.title)}" />`,
+      `<meta property="og:description" content="${esc(share.description)}" />`,
+      `<meta property="og:url" content="${esc(`${site}${key}`)}" />`,
+      `<meta property="og:image" content="${esc(`${site}/og-image.png`)}" />`,
+    ].join('\n    ');
+  }
   if (!indexable) {
     return [
       '<title>Dan &amp; Dor Solar Company Limited</title>',

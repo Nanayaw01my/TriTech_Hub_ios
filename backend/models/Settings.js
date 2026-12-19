@@ -34,6 +34,8 @@ const SettingsSchema = new mongoose.Schema(
     stock_enrollment_token: { type: String, default: null },
     // Business dashboard: phones the company aims to sell each month (null = not set).
     monthly_sales_target: { type: Number, default: null, min: 0 },
+    // The public "Join as a DSR" link (dandorsolar.site/join) takes applications.
+    staff_applications_open: { type: Boolean, default: true },
     // Products: the most a DSR may take off a sale, as a % of the price (0 = no discounts).
     product_discount_max_pct: { type: Number, default: 10, min: 0, max: 100 },
     // Where the monthly CEO report is emailed on the 1st (null = ADMIN_EMAIL).

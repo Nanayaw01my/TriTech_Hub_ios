@@ -17,6 +17,7 @@ import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import Terms from './pages/Terms'
 import About from './pages/About'
+import Join from './pages/Join'
 import PayNow from './pages/PayNow'
 import CookieNotice from './components/CookieNotice'
 import Refund from './pages/Refund'
@@ -144,6 +145,7 @@ function AppRoutes() {
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/about" element={<About />} />
+      <Route path="/join" element={<Join />} />
       <Route path="/p/:token" element={<PayNow />} />
       <Route path="/ps/:token" element={<ProductPay />} />
       <Route path="/refunds" element={<Refund />} />

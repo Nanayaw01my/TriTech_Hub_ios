@@ -267,6 +267,19 @@ app.use('/api/auth/forgot-password-sms', passwordResetLimiter);
 app.use('/api/auth/reset-password', passwordResetUseLimiter);
 app.use('/api/auth/reset-password-otp', passwordResetUseLimiter);
 app.use('/api/payment', paymentLimiter);
+// "Join as a DSR" form: a few sends per hour per address is plenty.
+const applyLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many tries. Please wait an hour and try again.' },
+});
+{
+  const sa = require('./controllers/staffApplicationController');
+  app.get('/api/apply/info', sa.applyInfo);
+  app.post('/api/apply/staff', applyLimiter, maintenanceGuard, sa.submitApplication);
+}
 
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/admin', require('./routes/admin'));

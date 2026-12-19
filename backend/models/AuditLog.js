@@ -46,6 +46,8 @@ const AuditLogSchema = new mongoose.Schema(
         'staff_phone_wipe',
         'staff_phone_updated',
         'contacts_exported',
+        'staff_application_approved',
+        'staff_application_rejected',
       ],
       required: true,
     },
