@@ -11,6 +11,7 @@ import NotFound from './pages/NotFound'
 const SmartLock = React.lazy(() => import('./smartlock/SmartLock'))
 // Dan & Dor Tracker: loaded only when opened (off unless TRACKER_ENABLED on the server).
 const TrackerModule = React.lazy(() => import('./tracker/Tracker'))
+const TrackPage = React.lazy(() => import('./pages/Track'))
 const tracker = (base) => <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading Tracker…</div>}><TrackerModule base={base} /></React.Suspense>
 const smartlock = (base) => <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading SmartLock…</div>}><SmartLock base={base} /></React.Suspense>
 
@@ -149,6 +150,7 @@ function AppRoutes() {
       <Route path="/terms" element={<Terms />} />
       <Route path="/about" element={<About />} />
       <Route path="/join" element={<Join />} />
+      <Route path="/track" element={<React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading…</div>}><TrackPage /></React.Suspense>} />
       <Route path="/p/:token" element={<PayNow />} />
       <Route path="/ps/:token" element={<ProductPay />} />
       <Route path="/refunds" element={<Refund />} />

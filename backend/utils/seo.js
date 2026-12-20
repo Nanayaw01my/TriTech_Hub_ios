@@ -60,6 +60,10 @@ const PAGES = {
 // Pages shared as links (WhatsApp etc.) that should show a proper preview but
 // stay out of Google.
 const SHARE_ONLY = {
+  '/track': {
+    title: 'Track your vehicle | Dan & Dor Tracker',
+    description: 'Log in with your Tracker ID and PIN to see where your vehicle is, its route, and your alerts.',
+  },
   '/join': {
     title: 'Join Dan & Dor Solar as a DSR | Dan & Dor Solar Company Limited',
     description: 'Apply to work with Dan & Dor Solar Company Limited as a DSR (sales representative). Fill in your details; we will text you when your application is reviewed.',

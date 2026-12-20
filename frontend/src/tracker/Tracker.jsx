@@ -5,17 +5,31 @@ import { formatDistanceToNowStrict } from 'date-fns'
 import api from '../api/axios'
 import LoadingSpinner from '../components/LoadingSpinner'
 import { saveBlob } from '../utils/download'
+import { Tabs, MapTab, AlertsTab, MoneyTab, SettingsTab, RouteCard, OwnerLoginCard, SubscriptionCard, AlertsCard, SubChip, useMapKey } from './AdminExtras'
 
 /**
- * Dan & Dor Tracker (admin). Phase 1: add trackers, give each board its
- * settings file, and see what each board last reported. The TomTom map comes
- * in Phase 2.
+ * Dan & Dor Tracker (admin): trackers and their boards, the TomTom map,
+ * alerts, subscriptions (money) and settings. Customers use /track.
  */
 export default function Tracker({ base = '/admin/tracker' }) {
+  const withTabs = (el, title) => (
+    <>
+      <div className="flex items-center gap-2 mb-3">
+        <span className="text-xl" aria-hidden>📍</span>
+        <h1 className="text-xl font-black text-gray-900">{title}</h1>
+      </div>
+      <Tabs base={base} />
+      {el}
+    </>
+  )
   return (
     <div className="max-w-4xl mx-auto px-4 pt-4 pb-32 lg:pb-8">
       <Routes>
         <Route index element={<TrackerList base={base} />} />
+        <Route path="map" element={withTabs(<MapTab base={base} />, 'Map')} />
+        <Route path="alerts" element={withTabs(<AlertsTab />, 'Alerts')} />
+        <Route path="money" element={withTabs(<MoneyTab base={base} />, 'Money')} />
+        <Route path="settings" element={withTabs(<SettingsTab />, 'Tracker settings')} />
         <Route path=":id" element={<TrackerDetail base={base} />} />
       </Routes>
     </div>
@@ -88,6 +102,7 @@ function TrackerList({ base }) {
         </button>
       </div>
 
+      <Tabs base={base} />
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search ID, name, plate or owner"
         className="w-full mb-4 px-4 py-3 border-2 border-gray-200 rounded-2xl text-sm focus:outline-none focus:border-orange-500" />
 
@@ -120,7 +135,10 @@ function TrackerList({ base }) {
                   {t.last?.speed_kmh > 2 ? ` · ${Math.round(t.last.speed_kmh)} km/h` : ''}
                 </p>
               </div>
-              <StateChip t={t} />
+              <div className="flex flex-col items-end gap-1">
+                <StateChip t={t} />
+                {t.sub && t.sub.status !== 'active' && <SubChip sub={t.sub} />}
+              </div>
             </button>
           ))}
         </div>
@@ -239,6 +257,7 @@ function TrackerDetail({ base }) {
   const [timing, setTiming] = useState(null)
   const [keyInfo, setKeyInfo] = useState(null)
   const [busy, setBusy] = useState(false)
+  const mapKey = useMapKey()
 
   const load = useCallback(async (quiet) => {
     try {
@@ -345,26 +364,18 @@ function TrackerDetail({ base }) {
         </div>
       )}
 
-      {/* Last position */}
-      <div className="bg-white rounded-2xl shadow-card p-4">
-        <p className="text-sm font-bold text-gray-900 mb-2">Last position</p>
-        {last.lat == null ? (
-          <p className="text-sm text-gray-500">No GPS position yet. The GPS needs open sky; the first fix can take a few minutes.</p>
-        ) : (
-          <>
-            <p className="font-mono text-sm text-gray-800">{last.lat.toFixed(6)}, {last.lng.toFixed(6)}</p>
-            <p className="text-xs text-gray-500 mt-1">
-              {ago(last.fix_at)}
-              {last.speed_kmh != null ? ` · ${Math.round(last.speed_kmh)} km/h` : ''}
-              {last.sats != null ? ` · ${last.sats} satellites` : ''}
-              {last.hdop ? ` · accuracy ${last.hdop <= 1.5 ? 'good' : last.hdop <= 3 ? 'fair' : 'poor'}` : ''}
-            </p>
-            <a href={gmaps(last.lat, last.lng)} target="_blank" rel="noreferrer"
-              className="inline-block mt-3 px-4 py-2 text-sm font-semibold rounded-xl bg-orange-600 text-white">Open in Google Maps</a>
-            <p className="text-[11px] text-gray-400 mt-2">The TomTom map comes in Phase 2.</p>
-          </>
-        )}
-      </div>
+      <RouteCard t={t} mapKey={mapKey} />
+      {last.lat != null && (
+        <p className="text-xs text-gray-500 -mt-2 px-1">
+          Last fix {ago(last.fix_at)}: <span className="font-mono">{last.lat.toFixed(6)}, {last.lng.toFixed(6)}</span>
+          {last.speed_kmh != null ? ` · ${Math.round(last.speed_kmh)} km/h` : ''}
+          {last.sats != null ? ` · ${last.sats} satellites` : ''}
+        </p>
+      )}
+
+      <SubscriptionCard t={t} payments={data.payments} plans={data.plans} onDone={() => load(true)} />
+      <OwnerLoginCard t={t} onDone={() => load(true)} />
+      <AlertsCard t={t} alerts={data.alerts} onDone={() => load(true)} put={(body) => api.put(`/tracker/trackers/${t._id}/alerts`, body)} />
 
       {/* Board health */}
       <div className="bg-white rounded-2xl shadow-card p-4">

@@ -742,7 +742,7 @@ const startServer = async () => {
       .catch((e) => logger.warn('[id-check] backfill skipped: %s', e.message));
     startScheduler();
     require('./smartlock').startSmartlock().catch((e) => logger.error('[smartlock] start failed: %s', e.message));
-    if (require('./tracker/config').enabled()) logger.info('[tracker] module on.');
+    require('./tracker').startTracker().catch((e) => logger.error('[tracker] start failed: %s', e.message));
   } catch (error) {
     logger.error('MongoDB init failed: %s', error.message);
   }

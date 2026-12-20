@@ -1,4 +1,4 @@
-# Dan & Dor Tracker — board code (Phase 1)
+# Dan & Dor Tracker — board code (v1.1)
 
 ESP32 + SIM800L (2G mobile data) + NEO-6M GPS. The board reads the GPS, keeps
 the points, and sends them to dandorsolar.site over the SIM card's data.
@@ -23,6 +23,13 @@ when it transmits.
 
 Optional — vehicle battery voltage: 47 kΩ from battery + to GPIO34, 10 kΩ from
 GPIO34 to GND, then set `EXT_V_PIN 34` at the top of the .ino.
+
+**Power-cut alert:** wire the battery voltage (above) and give the board a
+small backup battery that keeps both the ESP32 and the SIM800L running for a
+few minutes (e.g. an 18650 cell with a charge/power-path module, charged from
+the bike). When the bike battery is cut, the board then says so at once.
+Without a backup battery the board just switches off, and the customer gets
+an "offline" alert about 25 minutes later instead.
 
 Use a **data SIM without a PIN** (MTN works on 2G in Ghana). Put the GPS
 antenna where it sees the sky.

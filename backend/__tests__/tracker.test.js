@@ -15,7 +15,8 @@ const express = require('express');
 const request = require('supertest');
 const mongoose = require('mongoose');
 const S = require('../tracker/service');
-const { Tracker, Point, Audit } = require('../tracker/models');
+const { Tracker, Point, Audit, Alert, TSettings } = require('../tracker/models');
+const SETTINGS = { free_months_new: 0, grace_days: 3, power_low_v: 9, sms_per_day: 10, plans: [{ months: 1, price: 30 }] };
 
 const app = express();
 app.use(express.json());
@@ -88,6 +89,7 @@ describe('POST /device/report', () => {
     jest.spyOn(Tracker, 'findOne').mockReturnValue({ select: async () => doc });
     jest.spyOn(Tracker, 'updateOne').mockImplementation(async (q, u) => { update = u; return {}; });
     jest.spyOn(Point, 'insertMany').mockImplementation(async (list) => { inserted.push(...list); return list; });
+    jest.spyOn(TSettings, 'get').mockResolvedValue(SETTINGS);
   });
   const send = (body, k = key) => request(app).post('/api/tracker/device/report')
     .set('X-Tracker-Id', 'ddt0001').set('Authorization', `Bearer ${k}`).send(body);
@@ -140,6 +142,8 @@ describe('admin', () => {
     jest.restoreAllMocks();
     mockUser = { _id: new mongoose.Types.ObjectId(), role: 'admin' };
     jest.spyOn(Audit, 'create').mockResolvedValue({});
+    jest.spyOn(TSettings, 'get').mockResolvedValue(SETTINGS);
+    jest.spyOn(Alert, 'deleteMany').mockResolvedValue({});
   });
 
   test('staff and collectors cannot manage trackers', async () => {

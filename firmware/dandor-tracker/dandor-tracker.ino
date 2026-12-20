@@ -1,5 +1,5 @@
 /*
- * Dan & Dor Tracker — firmware 1.0
+ * Dan & Dor Tracker — firmware 1.1
  * ESP32 + SIM800L (2G data) + NEO-6M GPS
  *
  * What it does
@@ -33,7 +33,7 @@
 #include <ESP_SSLClient.h>
 #include "config.h"
 
-#define FW_VERSION "1.0"
+#define FW_VERSION "1.1"
 
 // ── Pins (change here if your wiring is different) ──────────────────────────
 #define GPS_RX_PIN    16   // ESP32 RX2  ← GPS TX
@@ -90,6 +90,13 @@ uint32_t sendEvery = SEND_EVERY_S;
 uint32_t sampleEvery = SAMPLE_EVERY_S;
 unsigned long lastSample = 0, lastSend = 0, lastOk = 0;
 bool sentOnce = false;
+
+// Power-cut alert: the vehicle battery dropped from normal (>= 11 V) to
+// below 9 V. Needs EXT_V_PIN wired and a small backup battery on the board,
+// otherwise the board just switches off (the server then sends an
+// "offline" alert instead).
+bool powerAlert = false;
+float lastExt = -1;
 
 bool haveLast = false;
 double lastLat = 0, lastLng = 0;
@@ -259,6 +266,7 @@ bool sendBatch() {
   body += ",\"n\":" + String(count - n);
   float x = extVolts();
   if (x >= 0) body += ",\"x\":" + String(x, 2);
+  if (powerAlert) body += ",\"e\":\"power\"";
   body += ",\"p\":[";
   for (int i = 0; i < n; i++) {
     const Point &p = points[(first + i) % MAX_POINTS];
@@ -293,6 +301,7 @@ bool sendBatch() {
     if (se >= 15 && se <= 3600) sendEvery = se;
     if (ss >= 2 && ss <= 600) sampleEvery = ss;
     dropPoints(n);
+    powerAlert = false;
     say("Sent " + String(n) + " point(s). Waiting: " + String(count));
     return true;
   }
@@ -343,6 +352,11 @@ void loop() {
   if (now - lastSample >= sampleEvery * 1000UL) {
     lastSample = now;
     samplePoint();
+    float ext = extVolts();
+    if (ext >= 0) {
+      if (lastExt >= 11 && ext < 9) { powerAlert = true; say("Vehicle power cut! (" + String(ext, 1) + " V)"); }
+      lastExt = ext;
+    }
     if (!gps.location.isValid()) {
       static unsigned long lastHint = 0;
       if (now - lastHint > 30000) {
@@ -353,7 +367,7 @@ void loop() {
     }
   }
 
-  bool due = !sentOnce
+  bool due = !sentOnce || (powerAlert && now - lastSend >= 15000UL)
     || (count > 0 && now - lastSend >= sendEvery * 1000UL)
     || (now - lastSend >= PARKED_SEND_S * 1000UL);
   if (due) {

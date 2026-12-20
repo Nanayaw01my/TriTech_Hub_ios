@@ -564,6 +564,12 @@ async function applyPaystackCharge(paystackData) {
     logger.info(`Paystack: product sale ${paystackData.reference} — ${r.message}`);
     return { ok: !!r.ok, duplicate: !!r.duplicate, message: r.message };
   }
+  // Dan & Dor Tracker subscription (its own records; no phone, no plan).
+  if (metadata.type === 'tracker_subscription') {
+    const r = await require('../tracker/billing').applyPaystack(paystackData);
+    logger.info(`Paystack: tracker subscription ${paystackData.reference} — ${r.message}`);
+    return { ok: !!r.ok, duplicate: !!r.duplicate, message: r.message };
+  }
   // A sale's DEPOSIT activates the plan instead of counting as an installment.
   if (metadata.type === 'down_payment') {
     const r = await recordDeposit(paystackData);
