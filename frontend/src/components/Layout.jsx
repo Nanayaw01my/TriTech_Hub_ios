@@ -35,6 +35,8 @@ const Icon_search = <path strokeLinecap="round" strokeLinejoin="round" strokeWid
 
 const SMARTLOCK_ICON = <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
 
+const TRACKER_ICON = <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+
 const ADMIN_NAV = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: Icon.home },
   { to: '/admin/business', label: 'Business', icon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 3v18h18M7 15l4-4 3 3 5-6" /> },
@@ -120,6 +122,7 @@ const PAGE_TITLES = {
 function getPageTitle(pathname) {
   if (PAGE_TITLES[pathname]) return PAGE_TITLES[pathname]
   if (/^\/(admin|staff)\/smartlock/.test(pathname)) return 'SmartLock'
+  if (/^\/admin\/tracker/.test(pathname)) return 'Tracker'
   // Detail pages
   if (/\/customers\/[^/]+$/.test(pathname)) return 'Customer Detail'
   return 'Dan & Dor Solar Company Ltd.'
@@ -395,8 +398,15 @@ export default function Layout({ role }) {
     if (role !== 'admin' && role !== 'staff') return
     api.get('/smartlock/status').then((r) => setSmartlockOn(!!r.data?.data?.enabled)).catch(() => setSmartlockOn(false))
   }, [role])
+  // Tracker menu item: admins only, when the server has it switched on.
+  const [trackerOn, setTrackerOn] = useState(false)
+  useEffect(() => {
+    if (role !== 'admin') return
+    api.get('/tracker/status').then((r) => setTrackerOn(!!r.data?.data?.enabled)).catch(() => setTrackerOn(false))
+  }, [role])
   const slItem = { to: `/${role}/smartlock`, label: 'SmartLock', short: 'SmartLock', icon: SMARTLOCK_ICON }
-  const withSL = (list) => (smartlockOn ? [...list, slItem] : list)
+  const trItem = { to: '/admin/tracker', label: 'Tracker', short: 'Tracker', icon: TRACKER_ICON }
+  const withSL = (list) => [...list, ...(smartlockOn ? [slItem] : []), ...(trackerOn && !isCollector ? [trItem] : [])]
   const baseNav = isCollector ? COLLECTOR_NAV : role === 'admin' ? ADMIN_NAV : role === 'staff' ? STAFF_NAV : CUSTOMER_NAV
   const navItems = role === 'customer' ? baseNav : withSL(baseNav)
   // DSRs keep their 5 bottom tabs; SmartLock is in their side menu.

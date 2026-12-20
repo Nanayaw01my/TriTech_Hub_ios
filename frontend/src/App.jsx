@@ -9,6 +9,9 @@ import MaintenanceScreen from './components/MaintenanceScreen'
 import NotFound from './pages/NotFound'
 // SmartLock: loaded only when opened (off unless SMARTLOCK_ENABLED on the server).
 const SmartLock = React.lazy(() => import('./smartlock/SmartLock'))
+// Dan & Dor Tracker: loaded only when opened (off unless TRACKER_ENABLED on the server).
+const TrackerModule = React.lazy(() => import('./tracker/Tracker'))
+const tracker = (base) => <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading Tracker…</div>}><TrackerModule base={base} /></React.Suspense>
 const smartlock = (base) => <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading SmartLock…</div>}><SmartLock base={base} /></React.Suspense>
 
 // Public pages
@@ -183,6 +186,7 @@ function AppRoutes() {
         <Route path="settings" element={<AdminSettings />} />
         <Route path="about" element={<AdminAbout />} />
         <Route path="smartlock/*" element={smartlock('/admin/smartlock')} />
+        <Route path="tracker/*" element={tracker('/admin/tracker')} />
       </Route>
 
       {/* Staff routes */}

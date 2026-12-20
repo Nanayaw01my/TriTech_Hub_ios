@@ -88,7 +88,8 @@ const globalLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: 'Too many requests. Please try again in 15 minutes.' },
-  skip: (req) => req.path.startsWith('/api/webhooks/'),
+  // Trackers on one mobile network share an address; they have their own limit.
+  skip: (req) => req.path.startsWith('/api/webhooks/') || req.path.startsWith('/api/tracker/device/'),
 });
 app.use(globalLimiter);
 
@@ -294,6 +295,7 @@ app.use('/api/pay', require('./routes/pay'));
 app.use('/api/v1', require('./routes/publicApi'));
 // SmartLock (solar equipment with offline unlock codes). Off unless SMARTLOCK_ENABLED.
 app.use('/api/smartlock', require('./smartlock/routes'));
+app.use('/api/tracker', require('./tracker/routes'));
 
 // ─── SERVE REACT FRONTEND ─────────────────────────────────────────────────────
 
@@ -740,6 +742,7 @@ const startServer = async () => {
       .catch((e) => logger.warn('[id-check] backfill skipped: %s', e.message));
     startScheduler();
     require('./smartlock').startSmartlock().catch((e) => logger.error('[smartlock] start failed: %s', e.message));
+    if (require('./tracker/config').enabled()) logger.info('[tracker] module on.');
   } catch (error) {
     logger.error('MongoDB init failed: %s', error.message);
   }
