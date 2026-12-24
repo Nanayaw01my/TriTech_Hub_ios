@@ -22,6 +22,7 @@ const ACTION_TYPES = [
   'installment_completed',
   'installment_defaulted',
   'contacts_exported',
+  'bulk_sms_sent',
   'staff_application_approved',
   'staff_application_rejected',
 ]
@@ -42,6 +43,7 @@ const ACTION_COLORS = {
   device_deleted: 'text-red-600 bg-red-50',
   password_reset: 'text-orange-600 bg-orange-50',
   contacts_exported: 'text-red-600 bg-red-50',
+  bulk_sms_sent: 'text-orange-600 bg-orange-50',
   staff_application_approved: 'text-blue-600 bg-blue-50',
   staff_application_rejected: 'text-gray-600 bg-gray-100',
   installment_completed: 'text-orange-500 bg-orange-50',

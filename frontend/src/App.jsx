@@ -48,6 +48,7 @@ import AdminTransactions from './pages/admin/Transactions'
 import MoneyCheck from './pages/admin/MoneyCheck'
 import AdminReports from './pages/admin/Reports'
 import AdminAuditLogs from './pages/admin/AuditLogs'
+import AdminBulkSms from './pages/admin/BulkSms'
 import AdminSettings from './pages/admin/Settings'
 import AdminAbout from './pages/admin/About'
 import AdminSearch from './pages/admin/Search'
@@ -185,6 +186,7 @@ function AppRoutes() {
         <Route path="money-check" element={<MoneyCheck />} />
         <Route path="reports" element={<AdminReports />} />
         <Route path="audit-logs" element={<AdminAuditLogs />} />
+        <Route path="bulk-sms" element={<AdminBulkSms />} />
         <Route path="settings" element={<AdminSettings />} />
         <Route path="about" element={<AdminAbout />} />
         <Route path="smartlock/*" element={smartlock('/admin/smartlock')} />

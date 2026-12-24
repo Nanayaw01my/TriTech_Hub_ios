@@ -127,6 +127,18 @@ router.use(authenticate, (req, res, next) => {
   router.post('/staff-applications/:id/reject', sa.rejectApplication);
 }
 
+// ─── BULK SMS (customers, guarantors, staff) ─────────────────────────────────
+{
+  const bs = require('../controllers/bulkSmsController');
+  router.post('/bulk-sms/preview', bs.preview);
+  router.post('/bulk-sms/test', bs.sendTest);
+  router.post('/bulk-sms', bs.send);
+  router.get('/bulk-sms', bs.list);
+  router.get('/bulk-sms/:id', bs.one);
+  router.post('/bulk-sms/:id/stop', bs.stop);
+  router.post('/bulk-sms/:id/retry', bs.retry);
+}
+
 // ─── DASHBOARD ───────────────────────────────────────────────────────────────
 router.get('/dashboard', getDashboard);
 router.get('/overdue-accounts', getOverdueAccounts);
