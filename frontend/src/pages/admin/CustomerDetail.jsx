@@ -3,6 +3,7 @@ import NotesCard from '../../components/NotesCard'
 import PayLinkButton from '../../components/PayLinkButton'
 import ChangePhoneModal from '../../components/ChangePhoneModal'
 import EditCustomerModal from '../../components/EditCustomerModal'
+import ChangePriceModal from '../../components/ChangePriceModal'
 import DownloadPdfButton from '../../components/DownloadPdfButton'
 import TimelineCard from '../../components/TimelineCard'
 import { planMoney } from '../../utils/planMoney'
@@ -52,6 +53,7 @@ export default function AdminCustomerDetail() {
   const [payOpen, setPayOpen] = useState(false)
   // Plan corrections: { type: 'void' | 'waive' | 'days', payment? }
   const [adjust, setAdjust] = useState(null)
+  const [priceOpen, setPriceOpen] = useState(false)
   const [payAmount, setPayAmount] = useState('')
   const [payMethod, setPayMethod] = useState('manual_cash')
   const [payNote, setPayNote] = useState('')
@@ -593,7 +595,16 @@ export default function AdminCustomerDetail() {
               <InfoCell label="Next Due" value={format(new Date(plan.next_due_date), 'dd MMM yyyy')} />
             )}
           </div>
+          {!isCollector && ['pending', 'returned', 'approved', 'active', 'defaulted'].includes(plan.status) && (
+            <button type="button" onClick={() => setPriceOpen(true)}
+              className="mt-4 px-3 py-2 text-xs font-bold rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50">
+              ✏️ Change price
+            </button>
+          )}
         </div>
+      )}
+      {priceOpen && plan && (
+        <ChangePriceModal plan={plan} onClose={() => setPriceOpen(false)} onDone={() => { setPriceOpen(false); fetchCustomer() }} />
       )}
 
       {/* Collector: payments and reminders only */}

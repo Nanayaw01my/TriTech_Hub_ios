@@ -370,6 +370,7 @@ router.get('/follow-ups', getFollowUps);
 router.get('/customers/:id/timeline', [param('id').isMongoId()], getTimeline);
 router.post('/plans/:id/waive-late-fees', [param('id').isMongoId()], waiveLateFeesHandler);
 router.post('/plans/:id/extra-days', [param('id').isMongoId()], extraDaysHandler);
+router.post('/plans/:id/change-price', [param('id').isMongoId()], require('../controllers/adminController').changePriceHandler);
 router.post('/customers/:id/change-phone', [param('id').isMongoId()], async (req, res) => {
   try {
     const { changeSalePhone } = require('../utils/changePhone');

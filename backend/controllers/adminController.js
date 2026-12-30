@@ -2087,7 +2087,26 @@ const adjustHandler = (fn, pick) => async (req, res) => {
     return res.status(500).json({ success: false, message: 'Server error.' });
   }
 };
-const { voidPayment, waiveLateFees, giveExtraDays, refundSale } = require('../utils/planAdjust');
+const { voidPayment, waiveLateFees, giveExtraDays, refundSale, changePrice } = require('../utils/planAdjust');
+/**
+ * POST /api/admin/plans/:id/change-price
+ * { total_price, down_payment?, reason, notify, fix_device, dry_run }
+ * dry_run: just the new figures for the preview.
+ */
+const changePriceHandler = async (req, res) => {
+  try {
+    const b = req.body || {};
+    const out = await changePrice({
+      planId: req.params.id, totalPrice: b.total_price, downPayment: b.down_payment, reason: b.reason,
+      notify: b.notify !== false, fixDevice: b.fix_device !== false, dryRun: !!b.dry_run, user: req.user, ip: req.ip,
+    });
+    return res.status(200).json({ success: true, message: out.message, data: { before: out.before, after: out.after } });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    logger.error('change price error: %s', error.message);
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+};
 /** POST /api/admin/customers/:id/refund-sale { reason, remove_customer } */
 const refundSaleHandler = adjustHandler(refundSale, (req) => ({ customerId: req.params.id, reason: req.body?.reason, removeCustomer: !!req.body?.remove_customer }));
 /** POST /api/admin/payments/:id/void { reason } */
@@ -4030,6 +4049,7 @@ module.exports = {
   refundSaleHandler,
   waiveLateFeesHandler,
   extraDaysHandler,
+  changePriceHandler,
   recordAdminPayment,
   getAdmins,
   addAdmin,

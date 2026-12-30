@@ -237,4 +237,104 @@ async function refundSale({ customerId, reason, removeCustomer, user, ip }) {
   return { message: parts.join(''), plan, total, paystack };
 }
 
-module.exports = { voidPayment, waiveLateFees, giveExtraDays, refundSale, AdjustError, recomputeProgress, syncPhone };
+/**
+ * Correct a phone price (and the deposit, while it isn't paid yet) entered
+ * wrongly at the sale. What the customer has already paid toward the
+ * installments is kept; the balance and the daily/weekly amount are worked out
+ * again over the same number of payments, and the phone's lock follows.
+ * dryRun: only work out the new figures (for the preview), change nothing.
+ */
+const PRICE_EDITABLE = ['pending', 'returned', 'approved', 'active', 'defaulted'];
+async function changePrice({ planId, totalPrice, downPayment, reason, notify = true, fixDevice = true, dryRun = false, user, ip }) {
+  const plan = await InstallmentPlan.findById(planId);
+  if (!plan) throw new AdjustError('Plan not found.', 404);
+  if (!PRICE_EDITABLE.includes(plan.status)) {
+    throw new AdjustError(`This plan is ${plan.status}, so its price can't be changed.`);
+  }
+  const why = String(reason || '').trim();
+  if (!dryRun && why.length < 3) throw new AdjustError('Give a reason (e.g. wrong price typed at the sale).');
+  const price = round(Number(totalPrice));
+  if (!(price > 0 && price <= 1000000)) throw new AdjustError('Enter the right price (GHS).');
+  let dep = plan.down_payment || 0;
+  if (downPayment !== undefined && downPayment !== null && downPayment !== '') {
+    const d = round(Number(downPayment));
+    if (!(d >= 0)) throw new AdjustError('Enter the right deposit (GHS).');
+    if (d !== dep) {
+      if (plan.down_payment_paid) throw new AdjustError('The deposit is already paid, so it can\'t be changed here. Change only the price.');
+      dep = d;
+    }
+  }
+  if (dep >= price) throw new AdjustError('The deposit must be less than the price.');
+  if (price === plan.total_price && dep === plan.down_payment) throw new AdjustError('That is the same as now. Nothing to change.');
+
+  // Paid so far toward the installments (not the deposit, not late fees).
+  const oldFinanced = Math.max(0, (plan.total_price || 0) - (plan.down_payment || 0));
+  const paidOff = Math.max(0, round(oldFinanced - (plan.remaining_balance || 0)));
+  const newFinanced = round(price - dep);
+  const newRemaining = round(newFinanced - paidOff);
+  if (newRemaining <= 0) {
+    throw new AdjustError(`The customer has already paid GHS ${paidOff.toLocaleString()} in installments, so the price must be more than GHS ${round(paidOff + dep).toLocaleString()}.`);
+  }
+  const per = Math.ceil((newFinanced / plan.total_payments) * 100) / 100;
+  const before = {
+    total_price: plan.total_price, down_payment: plan.down_payment, remaining_balance: plan.remaining_balance,
+    installment_amount: plan.installment_amount, next_due_date: plan.next_due_date, payments_made: plan.payments_made,
+  };
+
+  plan.total_price = price;
+  plan.down_payment = dep;
+  plan.remaining_balance = newRemaining;
+  plan.installment_amount = per;
+  (plan.schedule || []).forEach((s) => { s.amount = per; });
+  plan.markModified('schedule');
+  const running = ['active', 'defaulted'].includes(plan.status);
+  if (running) recomputeProgress(plan);
+  const after = {
+    total_price: price, down_payment: dep, remaining_balance: newRemaining, installment_amount: per,
+    next_due_date: plan.next_due_date, payments_made: plan.payments_made, paid_off: paidOff,
+    behind: running ? !!(plan.next_due_date && new Date(plan.next_due_date) <= new Date()) : false,
+  };
+  if (dryRun) return { message: 'Preview', before, after };
+  let r = { phone: 'none' };
+  if (running) {
+    plan.lock_reminder_for = null;
+    plan.company_reminder_for = null;
+    r = await syncPhone(plan);
+  } else {
+    await plan.save();
+  }
+  if (fixDevice && plan.device_id) {
+    await Device.updateOne({ _id: plan.device_id }, { $set: { price } }).catch((e) => logger.warn('[adjust] device price: %s', e.message));
+  }
+  await AuditLog.create({
+    user_id: user?._id, action: 'plan_price_changed', ip_address: ip,
+    details: { plan_id: plan._id, customer_id: plan.customer_id, from: before, to: after, reason: why.slice(0, 200), phone: r.phone },
+  }).catch(() => {});
+
+  let texted = false;
+  if (notify) {
+    try {
+      const Customer = require('../models/Customer');
+      const c = await Customer.findById(plan.customer_id).select('full_name phone').lean();
+      if (c?.phone) {
+        const first = String(c.full_name || '').trim().split(/\s+/)[0] || 'Customer';
+        const unit = plan.frequency === 'weekly' ? 'week' : plan.frequency === 'monthly' ? 'month' : 'day';
+        const money = (n) => `GHS ${Number(n).toLocaleString('en-GH', { maximumFractionDigits: 2 })}`;
+        const msg = running
+          ? `Hello ${first}, we have corrected your phone price to ${money(price)}. Your balance is now ${money(newRemaining)}, paid ${money(per)} per ${unit}. Sorry for the mistake. -Dan & Dor Solar`
+          : `Hello ${first}, we have corrected your phone price to ${money(price)}: deposit ${money(dep)}, then ${money(per)} per ${unit}. Sorry for the mistake. -Dan & Dor Solar`;
+        const res = await require('./sms').sendSMS(c.phone, msg);
+        texted = !!(res && res.ok);
+      }
+    } catch (e) {
+      logger.warn('[adjust] price SMS failed: %s', e.message);
+    }
+  }
+  const unitWord = plan.frequency === 'weekly' ? 'week' : plan.frequency === 'monthly' ? 'month' : 'day';
+  return {
+    message: `Price changed to GHS ${price.toLocaleString()}. Balance GHS ${newRemaining.toLocaleString()}, GHS ${per.toLocaleString()} per ${unitWord}.${phoneNote(r)}${notify ? (texted ? ' The customer was texted.' : ' The SMS to the customer did not go through.') : ''}`,
+    before, after, plan,
+  };
+}
+
+module.exports = { voidPayment, waiveLateFees, giveExtraDays, refundSale, changePrice, AdjustError, recomputeProgress, syncPhone };

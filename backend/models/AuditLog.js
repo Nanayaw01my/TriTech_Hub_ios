@@ -47,6 +47,7 @@ const AuditLogSchema = new mongoose.Schema(
         'staff_phone_updated',
         'contacts_exported',
         'bulk_sms_sent',
+        'plan_price_changed',
         'staff_application_approved',
         'staff_application_rejected',
       ],

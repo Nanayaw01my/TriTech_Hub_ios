@@ -183,6 +183,7 @@ const AUDIT_TEXT = {
   payment_voided: 'Payment cancelled',
   late_fee_waived: 'Late fees waived',
   due_date_extended: 'Extra days given',
+  plan_price_changed: 'Price corrected',
   password_reset: 'Password reset',
 };
 
@@ -237,6 +238,8 @@ async function timelineHandler(req, res) {
       const d = l.details || {};
       const extra = l.action === 'late_fee_waived' ? money(d.amount)
         : l.action === 'due_date_extended' ? `${d.days} day(s)`
+          : l.action === 'plan_price_changed' && d.from && d.to
+            ? `${money(d.from.total_price)} → ${money(d.to.total_price)}${d.from.down_payment !== d.to.down_payment ? ` (deposit ${money(d.from.down_payment)} → ${money(d.to.down_payment)})` : ''} · ${money(d.to.installment_amount)} each · ${d.reason || ''}`
           : l.action === 'payment_voided' ? `${money(d.amount)} — ${d.reason || ''}`
             : l.action === 'customer_updated' && Array.isArray(d.changes)
               ? d.changes.map((c) => `${FIELD_TEXT[c.field] || c.field}: ${c.from || '—'} → ${c.to || '—'}`).join(' · ')

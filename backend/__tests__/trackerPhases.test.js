@@ -33,7 +33,7 @@ const pt = (secAgo, lat, lng, spd = 0, hdop = 1) => ({ t: new Date(NOW - secAgo 
 const tracker = (extra = {}) => ({
   _id: new mongoose.Types.ObjectId(), tracker_id: 'DDT0001', label: 'Kofi bike', status: 'active',
   owner: { name: 'Kofi', phone: '0244123456', pin_v: 1 }, alerts: { sms: true, power: true, offline: true, guard: true, area: true, overspeed: false, speed_limit: 80 },
-  guard: {}, area: {}, alert_state: { last: {} }, last: { lat: 5.5, lng: -2.0 }, paid_until: new Date(NOW + 10 * 86400000), ...extra,
+  guard: {}, area: {}, alert_state: { last: {} }, last: { lat: 5.5, lng: -2.0 }, paid_until: new Date(Math.max(NOW, Date.now()) + 10 * 86400000), ...extra,
 });
 
 afterEach(() => jest.restoreAllMocks());
