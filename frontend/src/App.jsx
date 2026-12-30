@@ -22,6 +22,7 @@ import ResetPassword from './pages/ResetPassword'
 import Terms from './pages/Terms'
 import About from './pages/About'
 import Join from './pages/Join'
+import GetApp from './pages/GetApp'
 import PayNow from './pages/PayNow'
 import CookieNotice from './components/CookieNotice'
 import Refund from './pages/Refund'
@@ -151,6 +152,7 @@ function AppRoutes() {
       <Route path="/terms" element={<Terms />} />
       <Route path="/about" element={<About />} />
       <Route path="/join" element={<Join />} />
+      <Route path="/app" element={<GetApp />} />
       <Route path="/track" element={<React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading…</div>}><TrackPage /></React.Suspense>} />
       <Route path="/p/:token" element={<PayNow />} />
       <Route path="/ps/:token" element={<ProductPay />} />

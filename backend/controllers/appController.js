@@ -55,4 +55,26 @@ const checkUpdate = async (req, res) => {
   }
 };
 
-module.exports = { checkUpdate };
+/**
+ * GET /api/app/latest — the Android app file for the /app download page:
+ * its version, size and link (backend/downloads/dandorsolar-app.apk, built by
+ * the "Build Dan & Dor Solar App APK" GitHub Action).
+ */
+function latestApk(req, res) {
+  const fs = require('fs');
+  const path = require('path');
+  const dir = path.join(__dirname, '..', 'downloads');
+  try {
+    const st = fs.statSync(path.join(dir, 'dandorsolar-app.apk'));
+    let version = null;
+    try { version = fs.readFileSync(path.join(dir, 'dandorsolar-app-version.txt'), 'utf8').trim().slice(0, 20) || null; } catch { /* no version file */ }
+    return res.json({
+      success: true,
+      data: { available: true, version, size_bytes: st.size, url: '/downloads/dandorsolar-app.apk' },
+    });
+  } catch {
+    return res.json({ success: true, data: { available: false } });
+  }
+}
+
+module.exports = { checkUpdate, latestApk };

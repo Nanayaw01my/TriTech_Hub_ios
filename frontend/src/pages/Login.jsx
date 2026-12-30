@@ -277,10 +277,10 @@ export default function Login() {
           </p>
 
           {/Android/i.test(navigator.userAgent) && !isNativeApp() && (
-            <a href="/downloads/dandorsolar-app.apk"
+            <Link to="/app"
               className="mt-5 flex items-center justify-center gap-2 w-full py-3 rounded-2xl border border-gray-200 text-gray-700 text-sm font-semibold">
               ⬇️ Download the Android app
-            </a>
+            </Link>
           )}
         </div>
 

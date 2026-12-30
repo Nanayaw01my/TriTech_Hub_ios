@@ -60,6 +60,10 @@ const PAGES = {
 // Pages shared as links (WhatsApp etc.) that should show a proper preview but
 // stay out of Google.
 const SHARE_ONLY = {
+  '/app': {
+    title: 'Download the Dan & Dor Solar app for Android',
+    description: 'Get the Dan & Dor Solar app on your Android phone: check your balance, pay your installments and get help, all in one place.',
+  },
   '/track': {
     title: 'Track your vehicle | Dan & Dor Tracker',
     description: 'Log in with your Tracker ID and PIN to see where your vehicle is, its route, and your alerts.',
