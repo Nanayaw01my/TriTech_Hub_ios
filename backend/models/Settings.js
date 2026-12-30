@@ -13,6 +13,10 @@ const SettingsSchema = new mongoose.Schema(
     late_fee_per_day: { type: Number, default: 10, min: 0 },
     // SMS credit warning: text the company when Arkesel credit falls below this.
     sms_low_balance: { type: Number, default: 200, min: 0 },
+    // Texts to the company when a sold/staff phone stops checking in ("has not
+    // checked in for over 24h") and when it comes back ("is back online").
+    // Off = paused: the phones are still watched, only the texts stop.
+    silent_phone_alerts: { type: Boolean, default: false },
     // Plan terms applied to existing plans: 1 = 17 weekly / 120 daily (normal);
     // 2 = the 15/119 rule ran (now on hold); 3 = switched back to 17/120.
     plan_terms_version: { type: Number, default: 1 },

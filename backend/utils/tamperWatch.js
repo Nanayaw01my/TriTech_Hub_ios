@@ -27,6 +27,14 @@ const silentHours = () => {
   return Number.isFinite(h) && h >= 2 ? h : 24;
 };
 
+/** Are the "not checked in" / "back online" texts switched on (Settings)? */
+async function silentAlertsOn() {
+  try {
+    const s = await require('../models/Settings').getSingleton();
+    return s.silent_phone_alerts === true;
+  } catch { return false; }
+}
+
 const when = (d) => (d ? new Date(d).toLocaleString('en-GH', {
   timeZone: 'Africa/Accra', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
 }) : 'never');
@@ -69,9 +77,17 @@ async function checkSilentPhones() {
     'agent.last_heartbeat': { $lt: cutoff },
     'agent.silent_alert_at': null,
   }).setOptions({ includeStaff: true });
+  // Paused in Settings: still note which phones went silent (so nothing piles
+  // up and floods the company when the texts are switched back on), but
+  // send nothing.
+  const textsOn = await silentAlertsOn();
   let n = 0;
   for (const device of devices) {
     try {
+      if (!textsOn) {
+        await Device.updateOne({ _id: device._id }, { $set: { 'agent.silent_alert_at': new Date() } });
+        continue;
+      }
       const d = await describe(device);
       const off = device.agent.last_shutdown_at && device.agent.last_shutdown_at >= device.agent.last_heartbeat - 60 * 1000
         ? ` It was switched off at ${when(device.agent.last_shutdown_at)}.`
@@ -104,6 +120,7 @@ async function noteBackOnline(device) {
     ).catch(() => null);
     if (!claimed || claimed.modifiedCount !== 1) return;
   }
+  if (!(await silentAlertsOn())) return; // paused in Settings
   try {
     const d = await describe(device);
     await sendCompanyAlert(

@@ -2694,7 +2694,7 @@ const resetCustomerPassword = async (req, res) => {
 const SETTINGS_ALLOWED_KEYS = [
   'business_name', 'contact_email', 'contact_phone', 'contact_address', 'sms_low_balance',
   'whatsapp_number', 'lock_grace_period_hours', 'installment_frequencies', 'currency',
-  'late_fee_per_day',
+  'late_fee_per_day', 'silent_phone_alerts',
 ];
 
 const getSettings = async (req, res) => {
@@ -2722,6 +2722,7 @@ const updateSettings = async (req, res) => {
       if (updates.sms_low_balance === '' || !Number.isFinite(v) || v < 0) delete updates.sms_low_balance;
       else updates.sms_low_balance = Math.round(v);
     }
+    if ('silent_phone_alerts' in updates) updates.silent_phone_alerts = updates.silent_phone_alerts === true || updates.silent_phone_alerts === 'true';
     if ('late_fee_per_day' in updates) {
       const fee = Number(updates.late_fee_per_day);
       if (updates.late_fee_per_day === '' || !Number.isFinite(fee) || fee < 0) delete updates.late_fee_per_day;

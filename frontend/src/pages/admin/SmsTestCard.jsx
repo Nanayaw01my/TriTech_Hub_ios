@@ -30,12 +30,14 @@ export default function SmsTestCard() {
   // SMS credit (Arkesel) and the warning level.
   const [credit, setCredit] = useState(null)       // { value, at }
   const [lowLevel, setLowLevel] = useState('')
+  const [silentOn, setSilentOn] = useState(null) // "not checked in" / "back online" texts
   const [creditBusy, setCreditBusy] = useState(false)
   useEffect(() => {
     api.get('/admin/settings').then((r) => {
       const st = r.data?.data?.settings || {}
       setCredit(st.sms_balance || null)
       setLowLevel(String(st.sms_low_balance ?? 200))
+      setSilentOn(st.silent_phone_alerts === true)
     }).catch(() => {})
   }, [])
   const checkCredit = async () => {
@@ -55,6 +57,17 @@ export default function SmsTestCard() {
     try {
       await api.put('/admin/settings', { sms_low_balance: lowLevel })
       toast.success('Warning level saved.')
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Could not save.')
+    }
+  }
+
+  const toggleSilent = async () => {
+    const next = !silentOn
+    try {
+      await api.put('/admin/settings', { silent_phone_alerts: next })
+      setSilentOn(next)
+      toast.success(next ? 'Phone online/offline texts are ON.' : 'Phone online/offline texts are paused.')
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Could not save.')
     }
@@ -156,6 +169,21 @@ export default function SmsTestCard() {
           {result.nkomo && providerRow('NkomoSMS (backup)', result.nkomo)}
         </div>
       )}
+      <div className="mt-5 pt-4 border-t border-gray-100">
+        <button type="button" onClick={toggleSilent} disabled={silentOn === null}
+          className="w-full flex items-center justify-between gap-3 text-left disabled:opacity-50">
+          <span>
+            <span className="block text-sm font-bold text-gray-900">Phone online / offline texts</span>
+            <span className="block text-xs text-gray-500">
+              Texts to the company when a phone has not checked in for a day, and when it comes back online.
+              {silentOn === false ? ' Paused: the phones are still watched, only the texts stop.' : ''}
+            </span>
+          </span>
+          <span className={`flex-shrink-0 w-11 h-6 rounded-full p-0.5 transition-colors ${silentOn ? 'bg-green-500' : 'bg-gray-300'}`}>
+            <span className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${silentOn ? 'translate-x-5' : ''}`} />
+          </span>
+        </button>
+      </div>
       <div className="mt-5 pt-4 border-t border-gray-100">
         <p className="text-sm font-bold text-gray-900">Company alert numbers</p>
         <p className="text-xs text-gray-500 mb-2">
