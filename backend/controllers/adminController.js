@@ -493,15 +493,15 @@ const getStaff = async (req, res) => {
     }
 
     const [staff, total] = await Promise.all([
-      User.find(filter).select('-password').sort({ created_at: -1 }).skip(skip).limit(limit).lean(),
+      User.find(filter).select('-password +biometric_keys').sort({ created_at: -1 }).skip(skip).limit(limit).lean(),
       User.countDocuments(filter),
     ]);
 
-    // Enrich with customer count
+    // Enrich with customer count (and how many phones have fingerprint/face login, never the keys)
     const enriched = await Promise.all(
-      staff.map(async (s) => {
+      staff.map(async ({ biometric_keys: bio, ...s }) => {
         const customerCount = await Customer.countDocuments({ created_by: s._id, deleted_at: null });
-        return { ...s, customer_count: customerCount };
+        return { ...s, customer_count: customerCount, biometric_phones: (bio || []).length };
       })
     );
 

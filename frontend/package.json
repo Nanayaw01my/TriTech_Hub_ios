@@ -17,6 +17,7 @@
     "@capacitor/cli": "^8.4.0",
     "@capacitor/core": "^8.4.0",
     "@capacitor/ios": "^8.4.0",
+    "@capgo/capacitor-native-biometric": "8.9.3",
     "@paystack/inline-js": "^2.22.9",
     "@vladmandic/face-api": "1.7.15",
     "axios": "^1.6.2",

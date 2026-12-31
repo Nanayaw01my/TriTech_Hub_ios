@@ -146,4 +146,17 @@ router.put(
   updateProfile
 );
 
+// ─── Fingerprint / face login (staff app) ────────────────────────────────────
+{
+  const bio = require('../controllers/biometricController');
+  const bioLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false,
+    message: { success: false, message: 'Too many tries. Please wait 15 minutes, or log in with your password.' },
+  });
+  router.post('/biometric/login', bioLimiter, bio.login);
+  router.post('/biometric/enroll', authenticate, bio.enroll);
+  router.get('/biometric', authenticate, bio.list);
+  router.delete('/biometric/:keyId', authenticate, bio.remove);
+}
+
 module.exports = router;

@@ -255,6 +255,22 @@ export default function AdminStaff() {
                   </div>
                   <div className="flex items-center gap-2">
                     {s.phone && <p className="text-xs text-gray-400 hidden sm:block">{s.phone}</p>}
+                    {s.biometric_phones > 0 && (
+                      <button
+                        onClick={async () => {
+                          if (!window.confirm(`${s.name} logs in with fingerprint / face on ${s.biometric_phones} phone(s). Turn it off (e.g. lost phone)? They will use their password.`)) return
+                          try {
+                            const r = await api.delete(`/admin/staff/${s._id}/biometric`)
+                            toast.success(r.data?.message || 'Turned off.', { duration: 7000 })
+                            fetchStaff()
+                          } catch (err) { toast.error(err?.response?.data?.message || 'Could not turn it off.') }
+                        }}
+                        className="px-2.5 py-1.5 text-xs font-bold rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50"
+                        title="Logs in with fingerprint / face. Tap to turn it off."
+                      >
+                        👆{s.biometric_phones > 1 ? ` ${s.biometric_phones}` : ''}
+                      </button>
+                    )}
                     <button
                       onClick={() => setIdFor(s)}
                       className={`px-3 py-1.5 text-xs font-bold rounded-xl border ${s.identity?.ghana_card_front ? 'text-gray-600 border-gray-200 hover:bg-gray-50' : 'text-red-600 border-red-200 hover:bg-red-50'}`}

@@ -6,6 +6,7 @@ import api from '../api/axios'
 import useLogo from '../hooks/useLogo'
 import toast from 'react-hot-toast'
 import { startOfflineSender, queue } from '../utils/offlineSales'
+import BiometricOffer from './BiometricOffer'
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 const Icon = {
@@ -507,6 +508,7 @@ export default function Layout({ role }) {
         </div>
 
         {/* Main content */}
+        {role === 'staff' && <BiometricOffer />}
         <main className="flex-1 overflow-x-hidden">
           <div className="lg:px-8 lg:py-2">
             <Outlet />

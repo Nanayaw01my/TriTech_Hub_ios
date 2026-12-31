@@ -127,6 +127,8 @@ router.use(authenticate, (req, res, next) => {
   router.post('/staff-applications/:id/reject', sa.rejectApplication);
 }
 
+router.delete('/staff/:id/biometric', require('../controllers/biometricController').adminClear);
+
 // ─── BULK SMS (customers, guarantors, staff) ─────────────────────────────────
 {
   const bs = require('../controllers/bulkSmsController');

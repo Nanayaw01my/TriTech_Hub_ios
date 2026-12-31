@@ -75,6 +75,20 @@ const UserSchema = new mongoose.Schema(
       default: 85,
       min: 0,
     },
+    // Fingerprint / face login on the staff app: one key per phone. Only a
+    // SHA-256 of each key is kept; the key itself lives in the phone's
+    // biometric-protected storage. Cleared when the password changes.
+    biometric_keys: {
+      type: [{
+        key_id: { type: String, required: true },
+        secret_hash: { type: String, required: true },
+        device: { type: String, default: '' },
+        created_at: { type: Date, default: Date.now },
+        last_used_at: { type: Date, default: null },
+      }],
+      default: [],
+      select: false,
+    },
     // Staff identity, captured at registration (Ghana Card number is
     // encrypted at rest, like customers').
     identity: {
@@ -105,6 +119,8 @@ const UserSchema = new mongoose.Schema(
 
 // Hash password before saving
 UserSchema.pre('save', async function (next) {
+  // A new password switches off fingerprint/face login on every phone.
+  if (this.isModified('password') && !this.isNew) this.biometric_keys = [];
   // Hash password if modified
   if (this.isModified('password')) {
     try {

@@ -1,4 +1,5 @@
 import React from 'react'
+import BiometricSetting from '../../components/BiometricSetting'
 
 function Section({ title, children }) {
   return (
@@ -59,6 +60,7 @@ export default function StaffAbout() {
       <div className="px-4 lg:px-0 -mt-5 lg:mt-0">
 
         {/* Your Role */}
+        <BiometricSetting />
         <Section title="Your Role">
           <p className="text-sm text-gray-600 leading-relaxed">
             As a staff member, you register customers, set up their installment plans, and collect payments on their behalf.

@@ -5,10 +5,11 @@ import { useAuth } from '../context/AuthContext'
 import toast from 'react-hot-toast'
 import api from '../api/axios'
 import { isNativeApp } from '../utils/download'
+import { bioSupported, bioSaved, bioLogin } from '../utils/biometric'
 import useLogo from '../hooks/useLogo'
 
 const TAB_KEY = 'dd_login_tab'
-const readTab = () => { try { return localStorage.getItem(TAB_KEY) === 'staff' ? 'staff' : 'customer' } catch { return 'customer' } }
+const readTab = () => { try { return localStorage.getItem(TAB_KEY) === 'staff' || (bioSupported() && bioSaved()) ? 'staff' : 'customer' } catch { return 'customer' } }
 const saveTab = (t) => { try { localStorage.setItem(TAB_KEY, t) } catch { /* storage unavailable */ } }
 const msgOf = (err, fallback) => err?.response?.data?.message || err?.response?.data?.error || fallback
 
@@ -70,6 +71,25 @@ export default function Login() {
   }, [resendIn])
 
   const switchTab = (t) => { setTab(t); saveTab(t); setError('') }
+
+  // Fingerprint / face login (staff, in the app, once turned on).
+  const [bio] = useState(() => (bioSupported() ? bioSaved() : null))
+  const bioTry = async () => {
+    setError('')
+    setLoading(true)
+    try {
+      const r = await bioLogin()
+      if (r) goHome(loginWithData(r.token, r.user))
+    } catch (e) {
+      setError(e.message || 'Could not log in. Use your password.')
+    } finally {
+      setLoading(false)
+    }
+  }
+  const bioAsked = useRef(false)
+  useEffect(() => {
+    if (bio && !bioAsked.current) { bioAsked.current = true; setTimeout(bioTry, 400) }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const goHome = (u) => {
     if (u.role === 'superadmin' || u.role === 'admin') navigate('/admin/dashboard')
@@ -269,6 +289,16 @@ export default function Login() {
             </>
           )}
 
+          {tab === 'staff' && bio && (
+            <div className="mb-4">
+              <button type="button" onClick={bioTry} disabled={loading}
+                className="w-full py-4 rounded-2xl border-2 border-orange-200 bg-orange-50 text-orange-700 font-extrabold text-base flex items-center justify-center gap-2 disabled:opacity-60">
+                <span className="text-2xl" aria-hidden>{bio.word === 'face' ? '🙂' : '👆'}</span>
+                Log in with {bio.word || 'fingerprint'}{bio.name ? ` (${bio.name.split(' ')[0]})` : ''}
+              </button>
+              <p className="text-center text-xs text-gray-400 mt-2">or use your password</p>
+            </div>
+          )}
           {tab === 'staff' && passwordForm}
 
           <p className="text-center text-sm text-gray-500 mt-6">
